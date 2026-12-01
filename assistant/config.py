@@ -1,9 +1,11 @@
 """The only module that reads environment variables. Loaded and validated once at import."""
 
+import json
 from functools import lru_cache
+from typing import Annotated, Any
 
-from pydantic import Field
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 _common = SettingsConfigDict(env_file=".env", extra="ignore")
 
@@ -11,8 +13,22 @@ _common = SettingsConfigDict(env_file=".env", extra="ignore")
 class AppSettings(BaseSettings):
     model_config = _common
 
-    cors_origins: list[str] = Field(default=["http://localhost:3000"])
+    cors_origins: Annotated[list[str], NoDecode] = Field(default=["http://localhost:3000"])
     log_level: str = Field(default="info")
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def _parse_origins(cls, value: Any) -> Any:
+        """Accept a JSON list, or a comma list (shells and env loaders may strip the quotes)."""
+        if not isinstance(value, str):
+            return value
+        try:
+            parsed = json.loads(value)
+            if isinstance(parsed, list):
+                return parsed
+        except ValueError:
+            pass
+        return [o.strip().strip("\"'") for o in value.strip("[]").split(",") if o.strip()]
 
 
 class MfsSettings(BaseSettings):

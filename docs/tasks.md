@@ -1,8 +1,8 @@
 # Tasks
-- T-01 MFS foundation + schema and seed | database-engineer | Depends on: - | todo
-- T-02 MFS foundation + MCP server and read tools | backend-engineer | Depends on: T-01 | todo
-- T-03 Assistant foundation + MCP client | backend-engineer | Depends on: T-02 | todo
-- T-04 AI foundation + tool loop and guardrails | ai-engineer | Depends on: T-03 | todo
+- T-01 MFS foundation + schema and seed | database-engineer | Depends on: - | built
+- T-02 MFS foundation + MCP server and read tools | backend-engineer | Depends on: T-01 | built
+- T-03 Assistant foundation + MCP client | backend-engineer | Depends on: T-02 | built
+- T-04 AI foundation + tool loop and guardrails | ai-engineer | Depends on: T-03 | in-progress
 - T-05 Foundation + web | frontend-engineer | Depends on: - | todo
 - T-06 Compose | devops-engineer | Depends on: T-01, T-02, T-03, T-04, T-05 | todo
 - T-07 MFS money tools: quote, execute, settings, reset | backend-engineer | Depends on: T-02 | todo
