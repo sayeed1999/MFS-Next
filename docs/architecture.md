@@ -1,0 +1,119 @@
+Target: prototype
+
+# Architecture: MFS Next (bkash-ai)
+
+## 1. Decisions
+- Target: prototype (user, 2026-12-02). Demo only, no real money, local `docker compose up`.
+- Storage level: 4 for the ledger (SQLite in `mfs/`), because R-01 needs balances and history to survive a restart; level 3 (server memory in `assistant/`) for chat state, which may be lost on restart.
+- User answers: stack named by the user (prompt_log 2026_12_01): React web, a Python service as MCP client, a Go MFS service as MCP server. Target prototype; on any open choice take the recommended option (prompt_log 2026_12_02).
+- Decisions taken by the architect under that rule (each is the recommended option):
+  - Auth: none (prototype). The demo customer picker (R-02) stands in for sign-in. The demo PIN (R-05) is checked by `mfs/`.
+  - AI provider Anthropic, model `claude-haiku-4-5` (fast, cheap, strong tool calling). Data sent: chat text only, all demo data.
+  - AI runtime `direct`: a bounded tool loop plus a small deterministic flow engine. LangGraph rejected: the flows are fixed and short, and chat state may be lost (prototype).
+  - Money in JSON and storage is integer poisha (`*_poisha`); the LLM speaks whole taka.
+  - Fees and operator lookup are computed once, in `mfs/ledger/`.
+  - Sending to an agent number counts as "no bkash account" (R-06 wording); the stories do not say otherwise.
+- Assumptions: one presenter at a time; English only; one `assistant` worker process (chat state in memory).
+
+## 2. Stack
+- Backend: two services, mixed languages, because the user asked for MCP between a Python client and a Go MFS server.
+  - `assistant/`: FastAPI (Python 3.12+) - AI and API-first; the web talks only to it.
+  - `mfs/`: Go + Echo v5 - ledger and MCP server (`/mcp`, streamable HTTP). Rejected: one FastAPI service (simpler, but drops the user's MCP split); Django (no back office needed).
+- Web: Next.js (App Router), React, TypeScript, Tailwind, pnpm.
+- Mobile: none (PRD platform: web).
+- Database: SQLite (`modernc.org/sqlite`) in `mfs/`, file in the `mfs-data` named volume. sqlc + golang-migrate.
+- Auth: none (prototype). Demo PIN 12345 per customer, checked by `mfs/`.
+- AI provider: Anthropic `claude-haiku-4-5` (env `AI_MODEL`), Python `anthropic` SDK.
+- AI runtime: direct - default; no workflow signal needs LangGraph.
+- Containers and hosting: Docker Compose, local only.
+
+## 3. Repo layout
+- Mode: several services, mixed languages - user's MCP split (Python client, Go server).
+- Backend roots: `assistant/` (one-service FastAPI layout), `mfs/` (one-service Go layout). No shared code, no root `internal/`.
+- External services: none. The provider SDK is used only inside `assistant/ai/`.
+- MCP: `assistant/mcp-client/` (import `mcp_client`), `mfs/mcp-server/` (package `mcpserver`). R-01..R-10.
+- Web root: `web/`. Mobile root: none.
+- Dockerfiles: `assistant/`, `mfs/`, `web/` - written by devops-engineer (T-06).
+```
+assistant/                 # Python, FastAPI, port 8000, no database
+  main.py                  # app, routers, wiring (MCP client, AI engine)
+  config.py                # only place that reads env
+  logger.py                # only place that creates a logger
+  errors.py                # contract error format, exception handlers
+  customers/               # router.py, service.py, schemas.py (customers, settings, demo reset)
+  conversations/           # router.py, service.py, schemas.py (chat, PIN)
+  ai/                      # provider client, tools, guardrails, loop, flows, replies, store, service.py
+  mcp-client/              # uv workspace member, src/mcp_client/: client.py, http.py, fake.py
+  tests/  pyproject.toml  uv.lock  Dockerfile  .env.example  README.md
+mfs/                       # Go, Echo v5, port 8080, internal only
+  main.go                  # wiring, subcommands serve | migrate | seed, graceful shutdown
+  config.go  logger.go
+  database.go              # data layer: open SQLite, migrate runner
+  migrations/  seed/       # data layer
+  queries/  gen/  sqlc.yaml
+  ledger/                  # service.go, types.go, fees.go, operator.go
+  mcp-server/              # package mcpserver: ToolProvider, tools, /mcp handler
+  go.mod  Dockerfile  .env.example  README.md
+web/                       # Next.js; src/app, src/components, src/lib/{api,config.ts,logger.ts}
+compose.yaml  docs/  contracts/  tests/
+```
+- Rules: feature folders never import each other. Only `assistant/ai/` imports `anthropic`. Only `assistant/mcp-client/` imports `mcp`. `mcp-client/` and `mcp-server/` import nothing from their service. Packages get config and logger through constructors. `assistant` endpoints that touch MCP or the AI engine are `async def` (the `mcp` SDK is async); others plain `def`.
+
+## 4. Commands
+- assistant (in `assistant/`): `uv sync` | `uv run uvicorn main:app --reload` | `uv run pytest` | `uv run ruff check .` and `uv run ruff format --check .`
+- mfs (in `mfs/`): `go mod download` | `sqlc generate` | `go run . migrate` | `go run . seed` | `go run . serve` | `go test -race ./...` | `golangci-lint run` and `gofmt -l .` (prints nothing) | `go build ./...` | new migration: `migrate create -ext sql -dir migrations -seq <name>`
+- web (in `web/`): `pnpm install` | `pnpm dev` | `pnpm lint` | `pnpm exec tsc --noEmit` | `pnpm build`
+- Whole stack (root): `docker compose up --build -d` | `docker compose down`. E2E (in `tests/e2e/`): `pnpm exec playwright test`
+
+## 5. Data model (`mfs/` only; columns in `docs/schema.md`, database-engineer)
+- Account: a demo customer or agent; name, unique 11-digit number, balance, demo PIN - R-01, R-02, R-07 - has many Transaction.
+- Transaction: one completed money movement (send, cash out, recharge) with amount, fee, counterparty or phone and operator, auto-approved flag, idempotency key, public code `TX` + 8 chars - R-01, R-05..R-10 - belongs to Account (sender), optional Account (receiver).
+- AutoApproveSetting: per customer per action (send_money, cash_out, mobile_recharge) on/off - R-10 - belongs to Account.
+- Owner of user data: Account (customer). No users table: no auth.
+
+## 6. Auth
+- Sign-in: none (prototype). The web keeps the chosen `customer_id` in `localStorage`; the API trusts it.
+- Accounts created by: the seed only. Roles: none. Sessions: none. Recovery: none.
+- PIN: every money action needs the demo PIN (12345), sent only to `POST /v1/conversations/{id}/pin`, never to the LLM, never logged. 3 tries per transaction (R-05).
+
+## 7. API conventions
+- Web -> assistant: REST, base `http://localhost:8000`, prefix `/v1`. Contract: `contracts/api.md`.
+- assistant -> mfs: MCP tools over streamable HTTP at `http://mfs:8080/mcp`. Contract: `contracts/api.md`, section MFS MCP tools.
+- Error format (one shape): `{ "error": { "code": "STRING_CODE", "message": "human text", "details": [] } }`. MCP tool errors carry the same `code` in the tool result.
+- Pagination: none (history max 10). AI contract: `contracts/ai.md`.
+
+## 8. Data flow
+- Balance: written only by `mfs` `execute_transaction` and the seed, in one SQLite transaction with the Transaction row. Read through `get_customer`. Web refreshes the header from every chat reply's `balance_poisha`.
+- Fee: `mfs/ledger/fees.go`. send 0; recharge 0; cash out = round_half_up(amount_poisha * 185 / 10000).
+  - Example: cash out 100tk = 10000 poisha -> fee 185 (1.85tk); balance 50000 -> 39815 (398.15). Agent +10000.
+  - Edge: cash out 495tk -> fee round(915.75)=916 -> total 50416 > 50000 -> INSUFFICIENT_BALANCE (R-07).
+- Operator: `mfs/ledger/operator.go` from the first 3 digits: 017, 013 Grameenphone; 019, 014 Banglalink; 018, 016 Robi/Airtel; 015 Teletalk; else invalid (R-08).
+- Idempotency: each pending action has an `action_id` (UUIDv7) sent as `idempotency_key`; a repeat returns the first receipt, money moves once (R-05).
+- Chat state: `assistant/ai/store.py`, in memory per `conversation_id`; switching customer starts a new conversation (R-02).
+- Reset: `POST /v1/demo/reset` -> `mfs` `reset_demo` wipes and re-seeds in one transaction; all conversations are dropped (R-01).
+
+## 9. Logging
+- Structured JSON, one line per entry. Levels: debug, info, warn, error.
+- Every request log: request_id, method, path, status, duration_ms. `assistant` sends `X-Request-ID` to `mfs`.
+- `mfs` logs each processing step ("Verifying PIN", "Processing payment", "Payment processed") with the transaction code.
+- Never log PINs, API keys, prompts, or LLM responses. Rejected tool calls are logged by tool name only (warn).
+
+## 10. Config
+- Environment variables, loaded and validated once at startup (`assistant/config.py`, `mfs/config.go`). Fail fast if a required one is missing.
+- Required variables are listed in each root's `.env.example`. Secrets are never committed.
+
+## 11. Runtime services
+- One `compose.yaml` at the repo root starts every service.
+- mfs: build `mfs/` - port 8080, internal only (not published) - env: DATABASE_URL (`file:/data/mfs.db`), SEED_MODE (`demo`), PORT, LOG_LEVEL - volume `mfs-data:/data` - health: GET /health - start: `migrate`, `seed` (only when the database is empty), `serve`.
+- assistant: build `assistant/` - port 8000 - env: MFS_MCP_URL (`http://mfs:8080/mcp`), ANTHROPIC_API_KEY, AI_MODEL, AI_TIMEOUT_SECONDS, AI_MAX_RETRIES, CORS_ORIGINS, LOG_LEVEL - health: GET /health - start: `uvicorn main:app --host 0.0.0.0 --port 8000 --workers 1` - depends on mfs healthy.
+- web: build `web/` - port 3000 - env: NEXT_PUBLIC_API_URL (`http://localhost:8000`) - health: GET / - depends on assistant healthy.
+- Local: `docker compose up --build`. Host: local only. No `db` service (SQLite).
+
+## 12. Limits
+- Pretend money only. Anyone can act as any customer; every PIN is 12345 and shown on screen.
+- An unfinished chat is lost if the assistant restarts; balances and history are kept.
+- Needs an internet connection and an Anthropic API key for chat; without it the chat replies "assistant unavailable".
+- One presenter at a time; not built for many users.
+
+## 13. Upgrade path
+- mvp: real sign-in and server-side sessions instead of a trusted `customer_id`; hash PINs with argon2id; PostgreSQL instead of SQLite (rewrite migrations and sqlc queries); chat state in the database; authenticate `/mcp`; HTTPS host.

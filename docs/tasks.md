@@ -1,0 +1,17 @@
+# Tasks
+- T-01 MFS foundation + schema and seed | database-engineer | Depends on: - | todo
+- T-02 MFS foundation + MCP server and read tools | backend-engineer | Depends on: T-01 | todo
+- T-03 Assistant foundation + MCP client | backend-engineer | Depends on: T-02 | todo
+- T-04 AI foundation + tool loop and guardrails | ai-engineer | Depends on: T-03 | todo
+- T-05 Foundation + web | frontend-engineer | Depends on: - | todo
+- T-06 Compose | devops-engineer | Depends on: T-01, T-02, T-03, T-04, T-05 | todo
+- T-07 MFS money tools: quote, execute, settings, reset | backend-engineer | Depends on: T-02 | todo
+- T-08 Assistant customers, settings and reset API | backend-engineer | Depends on: T-04, T-07 | todo
+- T-09 AI action flows: slot filling, validation, switching, confirmation | ai-engineer | Depends on: T-04, T-07 | todo
+- T-10 AI PIN, execution and auto-approve | ai-engineer | Depends on: T-09 | todo
+- T-11 Assistant conversations API | backend-engineer | Depends on: T-04 | todo
+- T-12 Web customer picker, settings and consent | frontend-engineer | Depends on: T-05 | todo
+- T-13 Web chat shell, welcome, balance, history, help | frontend-engineer | Depends on: T-05 | todo
+- T-14 Web send money collection and confirm | frontend-engineer | Depends on: T-13 | todo
+- T-15 Web cash out and recharge | frontend-engineer | Depends on: T-14 | todo
+- T-16 Web PIN, processing and receipt | frontend-engineer | Depends on: T-14 | todo
