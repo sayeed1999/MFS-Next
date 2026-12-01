@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>App: Wrong PIN</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>tailwind.config={darkMode:'media',theme:{extend:{colors:{bk:{50:'#FFF0F6',100:'#FFD9E8',200:'#FFB3D1',400:'#F2559A',500:'#E2136E',600:'#C70F60',700:'#9E0B4C',900:'#4A0624'}}}}}</script>
+<link rel="stylesheet" href="../styles.css">
+<style>
+@keyframes shake{10%,90%{transform:translateX(-2px)}20%,80%{transform:translateX(4px)}30%,50%,70%{transform:translateX(-8px)}40%,60%{transform:translateX(8px)}}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+.shake{animation:shake .55s cubic-bezier(.36,.07,.19,.97) both}
+.rise{animation:rise .45s cubic-bezier(.22,1,.36,1) backwards}
+.key{transition:transform .15s ease,background-color .15s ease}.key:active{transform:scale(.92)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<!-- R-IDs: R-05 -->
+<div class="screen bg-[#FBF6F9] text-slate-800 dark:bg-[#0F0B12] dark:text-slate-100">
+
+  <header class="bg-gradient-to-br from-bk-500 via-bk-600 to-[#6E0839] px-4 pb-4 pt-5 text-white">
+    <div class="mb-3 flex items-center gap-2">
+      <svg viewBox="0 0 32 32" class="h-6 w-6 shrink-0 drop-shadow" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#fff"/><path d="M8.5 22.5v-13l9 13v-13" fill="none" stroke="#E2136E" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M21.5 11.5L26 16l-4.5 4.5" fill="none" stroke="#8B5CF6" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span class="text-[13px] font-bold tracking-tight">MFS Next</span>
+    </div>
+    <div class="flex items-center gap-3">
+      <span class="grid h-10 w-10 place-items-center rounded-full bg-white/20 text-sm font-bold ring-2 ring-white/40">NA</span>
+      <span class="flex-1"><span class="block text-[15px] font-semibold">Nadia Akter</span><span class="block text-xs text-white/75">01711-234567</span></span>
+      <span class="text-right"><span class="block text-[10px] uppercase tracking-widest text-white/70">Balance</span><span class="block font-bold tabular-nums">&#2547;647.22</span></span>
+    </div>
+  </header>
+  <div class="flex-1 px-4 py-4" aria-hidden="true">
+    <div class="mb-3 flex justify-end"><div class="rounded-2xl rounded-br-md bg-bk-500 px-3.5 py-2.5 text-[14px] text-white">&#2547;50</div></div>
+    <div class="ml-9 h-40 rounded-2xl bg-white ring-1 ring-black/5 dark:bg-[#1F1824]"></div>
+    <div class="mt-3 flex justify-end"><div class="rounded-2xl rounded-br-md bg-bk-500 px-3.5 py-2.5 text-[14px] text-white">Confirm</div></div>
+  </div>
+
+  <div class="absolute inset-0 bg-[#1A0410]/55 backdrop-blur-[3px]"></div>
+
+  <section class="absolute inset-x-0 bottom-0 rounded-t-[32px] bg-white px-6 pb-7 pt-3 shadow-[0_-20px_60px_rgba(0,0,0,.25)] dark:bg-[#18121C]" aria-labelledby="pin-title">
+    <div class="mx-auto mb-5 h-1.5 w-10 rounded-full bg-slate-200 dark:bg-white/15"></div>
+
+    <div class="flex flex-col items-center text-center">
+      <span class="grid h-14 w-14 place-items-center rounded-2xl bg-red-500 text-white shadow-lg shadow-red-500/30">
+        <svg viewBox="0 0 24 24" class="h-7 w-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v3"/></svg>
+      </span>
+      <h2 id="pin-title" class="mt-3 text-lg font-bold">Enter your PIN</h2>
+    </div>
+
+    <div class="shake mt-4">
+      <label for="pin" class="mb-1.5 block text-center text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">5-digit PIN</label>
+      <input id="pin" type="password" inputmode="numeric" maxlength="5" value="" autocomplete="off" aria-invalid="true" aria-describedby="pin-error" class="mx-auto block w-56 rounded-2xl bg-red-50 py-3 text-center text-3xl tracking-[.6em] outline-none ring-2 ring-red-500 dark:bg-red-500/10">
+    </div>
+    <div id="pin-error" role="alert" class="rise mx-auto mt-3 flex max-w-[300px] items-start gap-2 rounded-2xl bg-red-50 px-3 py-2.5 text-[13px] text-red-700 ring-1 ring-red-200 dark:bg-red-500/10 dark:text-red-300 dark:ring-red-500/30" style="animation-delay:.3s">
+      <svg viewBox="0 0 24 24" class="mt-px h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
+      <span><b>Wrong PIN.</b> You have 2 tries left. After 3 wrong tries the transaction is cancelled and nothing moves.</span>
+    </div>
+
+    <div class="mt-4 grid grid-cols-3 gap-2 text-center text-xl font-semibold" aria-hidden="true">
+      <span class="key rounded-2xl py-2.5 hover:bg-slate-100 dark:hover:bg-white/5">1</span><span class="key rounded-2xl py-2.5 hover:bg-slate-100 dark:hover:bg-white/5">2</span><span class="key rounded-2xl py-2.5 hover:bg-slate-100 dark:hover:bg-white/5">3</span>
+      <span class="key rounded-2xl py-2.5 hover:bg-slate-100 dark:hover:bg-white/5">4</span><span class="key rounded-2xl py-2.5 hover:bg-slate-100 dark:hover:bg-white/5">5</span><span class="key rounded-2xl py-2.5 hover:bg-slate-100 dark:hover:bg-white/5">6</span>
+      <span class="key rounded-2xl py-2.5 hover:bg-slate-100 dark:hover:bg-white/5">7</span><span class="key rounded-2xl py-2.5 hover:bg-slate-100 dark:hover:bg-white/5">8</span><span class="key rounded-2xl py-2.5 hover:bg-slate-100 dark:hover:bg-white/5">9</span>
+      <span></span><span class="key rounded-2xl py-2.5 hover:bg-slate-100 dark:hover:bg-white/5">0</span><span class="key grid place-items-center rounded-2xl py-2.5 hover:bg-slate-100 dark:hover:bg-white/5"><svg viewBox="0 0 24 24" class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 5H9l-7 7 7 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z"/><path d="M17 9l-6 6M11 9l6 6"/></svg></span>
+    </div>
+
+    <div class="mt-4 flex gap-3">
+      <a href="11-cancelled.html" class="flex-1 rounded-2xl bg-slate-100 py-3.5 text-center text-sm font-semibold text-slate-600 transition hover:bg-slate-200 dark:bg-white/5 dark:text-slate-300">Cancel</a>
+      <a href="10-receipt.html" data-carry class="flex-[2] rounded-2xl bg-gradient-to-r from-bk-500 to-fuchsia-600 py-3.5 text-center text-sm font-semibold text-white shadow-lg shadow-bk-500/30 transition hover:shadow-xl active:scale-[.98]">Try again</a>
+    </div>
+  </section>
+</div>
+<script>
+/* Mock-up only: carries the receiver and amount typed earlier on to the receipt link. No requests, no storage. */
+(function(){
+var q=new URLSearchParams(location.search);
+document.querySelectorAll('a[data-carry]').forEach(function(e){var h=e.getAttribute('href'),i=h.indexOf('?'),p=new URLSearchParams(i<0?'':h.slice(i+1));['to','num','amount'].forEach(function(k){if(q.get(k)&&!p.has(k))p.set(k,q.get(k));});var s=p.toString();e.setAttribute('href',(i<0?h:h.slice(0,i))+(s?'?'+s:''));});
+})();
+</script>
+</body>
+</html>

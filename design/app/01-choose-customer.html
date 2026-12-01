@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>App: Choose demo customer</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>tailwind.config={darkMode:'media',theme:{extend:{colors:{bk:{50:'#FFF0F6',100:'#FFD9E8',200:'#FFB3D1',400:'#F2559A',500:'#E2136E',600:'#C70F60',700:'#9E0B4C',900:'#4A0624'}}}}}</script>
+<link rel="stylesheet" href="../styles.css">
+<style>
+@keyframes rise{from{opacity:0;transform:translateY(16px) scale(.97)}}
+@keyframes orbit{to{transform:rotate(360deg)}}
+.rise{animation:rise .6s cubic-bezier(.22,1,.36,1) backwards}
+.orbit{animation:orbit 8s linear infinite}
+@keyframes splashOut{to{opacity:0;visibility:hidden}}
+@keyframes logoIn{0%{opacity:0;transform:scale(.4) rotate(-20deg)}60%{opacity:1;transform:scale(1.08) rotate(4deg)}100%{opacity:1;transform:none}}
+@keyframes draw{from{stroke-dashoffset:60}to{stroke-dashoffset:0}}
+@keyframes halo{0%{transform:scale(.6);opacity:.8}100%{transform:scale(2.4);opacity:0}}
+@keyframes tagIn{from{opacity:0;transform:translateY(12px);letter-spacing:.4em}}
+.splash{animation:splashOut .5s ease 2.4s forwards}
+.logo-in{animation:logoIn .8s cubic-bezier(.34,1.56,.64,1) .15s backwards}
+.draw{stroke-dasharray:60;animation:draw .9s ease .55s backwards}
+.halo{animation:halo 1.6s cubic-bezier(.22,1,.36,1) .5s 2 backwards}
+.tag-in{animation:tagIn .7s cubic-bezier(.22,1,.36,1) backwards}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<!-- R-IDs: R-01, R-02 -->
+<div class="screen bg-[#FBF6F9] text-slate-800 dark:bg-[#0F0B12] dark:text-slate-100">
+
+  <header class="relative overflow-hidden bg-gradient-to-br from-bk-500 via-bk-600 to-[#6E0839] px-5 pb-8 pt-8 text-white">
+    <div class="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-[conic-gradient(from_0deg,rgba(255,255,255,.25),transparent,rgba(255,255,255,.18),transparent)] orbit"></div>
+    <div class="pointer-events-none absolute -bottom-24 -left-10 h-48 w-48 rounded-full bg-fuchsia-400/30 blur-3xl"></div>
+    <div class="relative flex items-center gap-2.5">
+      <svg viewBox="0 0 32 32" class="h-9 w-9 shrink-0 drop-shadow-lg" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#fff"/><path d="M8.5 22.5v-13l9 13v-13" fill="none" stroke="#E2136E" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M21.5 11.5L26 16l-4.5 4.5" fill="none" stroke="#8B5CF6" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span class="leading-tight"><span class="block text-lg font-bold tracking-tight">MFS Next</span><span class="block text-[11px] font-medium text-white/75">Next-Generation MFS</span></span>
+      <span class="ml-auto rounded-full bg-white/20 px-2.5 py-1 text-[11px] font-medium backdrop-blur">Demo &middot; no real money</span>
+    </div>
+    <h1 class="rise relative mt-6 text-[26px] font-bold leading-tight" style="animation-delay:.1s">Who are you today?</h1>
+    <p class="rise relative mt-1.5 text-sm text-white/80" style="animation-delay:.2s">Pick a demo customer to start chatting. Switching later cancels any unfinished action and starts a new chat.</p>
+  </header>
+
+  <main class="-mt-4 flex-1 overflow-y-auto rounded-t-[28px] bg-[#FBF6F9] px-4 pb-4 pt-5 dark:bg-[#0F0B12]">
+    <div class="mb-3 flex items-center justify-between px-1">
+      <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">20 demo customers</h2>
+      <span class="rounded-full bg-bk-50 px-2 py-0.5 text-[11px] font-semibold text-bk-600 dark:bg-bk-500/15 dark:text-bk-200">Demo PIN 12345</span>
+    </div>
+
+    <ul class="space-y-2">
+      <li class="rise" style="animation-delay:.25s"><a href="02-welcome.html" class="flex items-center gap-3 rounded-2xl bg-white px-3 py-2.5 shadow-sm ring-1 ring-bk-500/40 transition hover:-translate-y-0.5 hover:shadow-md dark:bg-[#1A1320] dark:ring-bk-500/50">
+        <span class="grid h-10 w-10 place-items-center rounded-full bg-gradient-to-br from-bk-500 to-fuchsia-600 text-sm font-bold text-white">NA</span>
+        <span class="min-w-0 flex-1"><span class="block truncate text-[15px] font-semibold">Nadia Akter</span><span class="block text-xs text-slate-500 dark:text-slate-400">01711-234567 &middot; PIN 12345</span></span>
+        <span class="text-right text-sm font-semibold tabular-nums">&#2547;647.22</span></a></li>
+      <li class="rise" style="animation-delay:.3s"><a href="02-welcome.html" class="flex items-center gap-3 rounded-2xl bg-white px-3 py-2.5 shadow-sm ring-1 ring-black/5 transition hover:-translate-y-0.5 hover:shadow-md dark:bg-[#1A1320] dark:ring-white/10">
+        <span class="grid h-10 w-10 place-items-center rounded-full bg-sky-500 text-sm font-bold text-white">RA</span>
+        <span class="min-w-0 flex-1"><span class="block truncate text-[15px] font-semibold">Rafiq Ahmed</span><span class="block text-xs text-slate-500 dark:text-slate-400">01812-345678 &middot; PIN 12345</span></span>
+        <span class="text-right text-sm font-semibold tabular-nums">&#2547;455.00</span></a></li>
+      <li class="rise" style="animation-delay:.35s"><a href="02-welcome.html" class="flex items-center gap-3 rounded-2xl bg-white px-3 py-2.5 shadow-sm ring-1 ring-black/5 transition hover:-translate-y-0.5 hover:shadow-md dark:bg-[#1A1320] dark:ring-white/10">
+        <span class="grid h-10 w-10 place-items-center rounded-full bg-amber-500 text-sm font-bold text-white">RH</span>
+        <span class="min-w-0 flex-1"><span class="block truncate text-[15px] font-semibold">Rafiq Hasan</span><span class="block text-xs text-slate-500 dark:text-slate-400">01912-345670 &middot; PIN 12345</span></span>
+        <span class="text-right text-sm font-semibold tabular-nums">&#2547;520.00</span></a></li>
+      <li class="rise" style="animation-delay:.4s"><a href="02-welcome.html" class="flex items-center gap-3 rounded-2xl bg-white px-3 py-2.5 shadow-sm ring-1 ring-black/5 transition hover:-translate-y-0.5 hover:shadow-md dark:bg-[#1A1320] dark:ring-white/10">
+        <span class="grid h-10 w-10 place-items-center rounded-full bg-emerald-500 text-sm font-bold text-white">TR</span>
+        <span class="min-w-0 flex-1"><span class="block truncate text-[15px] font-semibold">Tania Rahman</span><span class="block text-xs text-slate-500 dark:text-slate-400">01612-345679 &middot; PIN 12345</span></span>
+        <span class="text-right text-sm font-semibold tabular-nums">&#2547;610.50</span></a></li>
+      <li class="rise" style="animation-delay:.45s"><a href="02-welcome.html" class="flex items-center gap-3 rounded-2xl bg-white px-3 py-2.5 shadow-sm ring-1 ring-black/5 transition hover:-translate-y-0.5 hover:shadow-md dark:bg-[#1A1320] dark:ring-white/10">
+        <span class="grid h-10 w-10 place-items-center rounded-full bg-violet-500 text-sm font-bold text-white">SD</span>
+        <span class="min-w-0 flex-1"><span class="block truncate text-[15px] font-semibold">Sumi Das</span><span class="block text-xs text-slate-500 dark:text-slate-400">01512-345670 &middot; PIN 12345</span></span>
+        <span class="text-right text-sm font-semibold tabular-nums">&#2547;380.00</span></a></li>
+      <li class="rise" style="animation-delay:.5s"><a href="02-welcome.html" class="flex items-center gap-3 rounded-2xl bg-white px-3 py-2.5 shadow-sm ring-1 ring-black/5 transition hover:-translate-y-0.5 hover:shadow-md dark:bg-[#1A1320] dark:ring-white/10">
+        <span class="grid h-10 w-10 place-items-center rounded-full bg-rose-500 text-sm font-bold text-white">KH</span>
+        <span class="min-w-0 flex-1"><span class="block truncate text-[15px] font-semibold">Kamal Hossain</span><span class="block text-xs text-slate-500 dark:text-slate-400">01313-456789 &middot; PIN 12345</span></span>
+        <span class="text-right text-sm font-semibold tabular-nums">&#2547;702.15</span></a></li>
+      <li class="rise" style="animation-delay:.55s"><a href="02-welcome.html" class="flex items-center gap-3 rounded-2xl bg-white px-3 py-2.5 shadow-sm ring-1 ring-black/5 transition hover:-translate-y-0.5 hover:shadow-md dark:bg-[#1A1320] dark:ring-white/10">
+        <span class="grid h-10 w-10 place-items-center rounded-full bg-teal-500 text-sm font-bold text-white">FI</span>
+        <span class="min-w-0 flex-1"><span class="block truncate text-[15px] font-semibold">Farhana Islam</span><span class="block text-xs text-slate-500 dark:text-slate-400">01414-567890 &middot; PIN 12345</span></span>
+        <span class="text-right text-sm font-semibold tabular-nums">&#2547;498.00</span></a></li>
+      <li class="rise" style="animation-delay:.6s"><a href="02-welcome.html" class="flex items-center gap-3 rounded-2xl bg-white px-3 py-2.5 shadow-sm ring-1 ring-black/5 transition hover:-translate-y-0.5 hover:shadow-md dark:bg-[#1A1320] dark:ring-white/10">
+        <span class="grid h-10 w-10 place-items-center rounded-full bg-indigo-500 text-sm font-bold text-white">AC</span>
+        <span class="min-w-0 flex-1"><span class="block truncate text-[15px] font-semibold">Arif Chowdhury</span><span class="block text-xs text-slate-500 dark:text-slate-400">01715-678901 &middot; PIN 12345</span></span>
+        <span class="text-right text-sm font-semibold tabular-nums">&#2547;533.40</span></a></li>
+      <li><a href="02-welcome.html" class="flex items-center gap-3 rounded-2xl bg-white px-3 py-2.5 shadow-sm ring-1 ring-black/5 dark:bg-[#1A1320] dark:ring-white/10">
+        <span class="grid h-10 w-10 place-items-center rounded-full bg-orange-500 text-sm font-bold text-white">MS</span>
+        <span class="min-w-0 flex-1"><span class="block truncate text-[15px] font-semibold">Mitu Sarker</span><span class="block text-xs text-slate-500 dark:text-slate-400">01816-789012 &middot; PIN 12345</span></span>
+        <span class="text-right text-sm font-semibold tabular-nums">&#2547;412.00</span></a></li>
+      <li><a href="02-welcome.html" class="flex items-center gap-3 rounded-2xl bg-white px-3 py-2.5 shadow-sm ring-1 ring-black/5 dark:bg-[#1A1320] dark:ring-white/10">
+        <span class="grid h-10 w-10 place-items-center rounded-full bg-cyan-600 text-sm font-bold text-white">JH</span>
+        <span class="min-w-0 flex-1"><span class="block truncate text-[15px] font-semibold">Jahid Hasan</span><span class="block text-xs text-slate-500 dark:text-slate-400">01917-890123 &middot; PIN 12345</span></span>
+        <span class="text-right text-sm font-semibold tabular-nums">&#2547;575.00</span></a></li>
+      <li><a href="02-welcome.html" class="flex items-center gap-3 rounded-2xl bg-white px-3 py-2.5 shadow-sm ring-1 ring-black/5 dark:bg-[#1A1320] dark:ring-white/10">
+        <span class="grid h-10 w-10 place-items-center rounded-full bg-pink-400 text-sm font-bold text-white">SN</span>
+        <span class="min-w-0 flex-1"><span class="block truncate text-[15px] font-semibold">Sadia Noor</span><span class="block text-xs text-slate-500 dark:text-slate-400">01618-901234 &middot; PIN 12345</span></span>
+        <span class="text-right text-sm font-semibold tabular-nums">&#2547;466.25</span></a></li>
+      <li><a href="02-welcome.html" class="flex items-center gap-3 rounded-2xl bg-white px-3 py-2.5 shadow-sm ring-1 ring-black/5 dark:bg-[#1A1320] dark:ring-white/10">
+        <span class="grid h-10 w-10 place-items-center rounded-full bg-lime-600 text-sm font-bold text-white">IK</span>
+        <span class="min-w-0 flex-1"><span class="block truncate text-[15px] font-semibold">Imran Khan</span><span class="block text-xs text-slate-500 dark:text-slate-400">01319-012345 &middot; PIN 12345</span></span>
+        <span class="text-right text-sm font-semibold tabular-nums">&#2547;530.00</span></a></li>
+      <li><a href="02-welcome.html" class="flex items-center gap-3 rounded-2xl bg-white px-3 py-2.5 shadow-sm ring-1 ring-black/5 dark:bg-[#1A1320] dark:ring-white/10">
+        <span class="grid h-10 w-10 place-items-center rounded-full bg-fuchsia-500 text-sm font-bold text-white">RB</span>
+        <span class="min-w-0 flex-1"><span class="block truncate text-[15px] font-semibold">Ruma Begum</span><span class="block text-xs text-slate-500 dark:text-slate-400">01410-123456 &middot; PIN 12345</span></span>
+        <span class="text-right text-sm font-semibold tabular-nums">&#2547;389.70</span></a></li>
+      <li><a href="02-welcome.html" class="flex items-center gap-3 rounded-2xl bg-white px-3 py-2.5 shadow-sm ring-1 ring-black/5 dark:bg-[#1A1320] dark:ring-white/10">
+        <span class="grid h-10 w-10 place-items-center rounded-full bg-blue-600 text-sm font-bold text-white">TA</span>
+        <span class="min-w-0 flex-1"><span class="block truncate text-[15px] font-semibold">Tanvir Alam</span><span class="block text-xs text-slate-500 dark:text-slate-400">01511-234560 &middot; PIN 12345</span></span>
+        <span class="text-right text-sm font-semibold tabular-nums">&#2547;615.00</span></a></li>
+      <li><a href="02-welcome.html" class="flex items-center gap-3 rounded-2xl bg-white px-3 py-2.5 shadow-sm ring-1 ring-black/5 dark:bg-[#1A1320] dark:ring-white/10">
+        <span class="grid h-10 w-10 place-items-center rounded-full bg-purple-600 text-sm font-bold text-white">NJ</span>
+        <span class="min-w-0 flex-1"><span class="block truncate text-[15px] font-semibold">Nusrat Jahan</span><span class="block text-xs text-slate-500 dark:text-slate-400">01712-345601 &middot; PIN 12345</span></span>
+        <span class="text-right text-sm font-semibold tabular-nums">&#2547;502.00</span></a></li>
+      <li><a href="02-welcome.html" class="flex items-center gap-3 rounded-2xl bg-white px-3 py-2.5 shadow-sm ring-1 ring-black/5 dark:bg-[#1A1320] dark:ring-white/10">
+        <span class="grid h-10 w-10 place-items-center rounded-full bg-slate-600 text-sm font-bold text-white">SA</span>
+        <span class="min-w-0 flex-1"><span class="block truncate text-[15px] font-semibold">Shakil Ahmed</span><span class="block text-xs text-slate-500 dark:text-slate-400">01813-456702 &middot; PIN 12345</span></span>
+        <span class="text-right text-sm font-semibold tabular-nums">&#2547;448.15</span></a></li>
+      <li><a href="02-welcome.html" class="flex items-center gap-3 rounded-2xl bg-white px-3 py-2.5 shadow-sm ring-1 ring-black/5 dark:bg-[#1A1320] dark:ring-white/10">
+        <span class="grid h-10 w-10 place-items-center rounded-full bg-red-500 text-sm font-bold text-white">LP</span>
+        <span class="min-w-0 flex-1"><span class="block truncate text-[15px] font-semibold">Laila Parvin</span><span class="block text-xs text-slate-500 dark:text-slate-400">01914-567803 &middot; PIN 12345</span></span>
+        <span class="text-right text-sm font-semibold tabular-nums">&#2547;590.00</span></a></li>
+      <li><a href="02-welcome.html" class="flex items-center gap-3 rounded-2xl bg-white px-3 py-2.5 shadow-sm ring-1 ring-black/5 dark:bg-[#1A1320] dark:ring-white/10">
+        <span class="grid h-10 w-10 place-items-center rounded-full bg-yellow-600 text-sm font-bold text-white">MR</span>
+        <span class="min-w-0 flex-1"><span class="block truncate text-[15px] font-semibold">Masud Rana</span><span class="block text-xs text-slate-500 dark:text-slate-400">01615-678904 &middot; PIN 12345</span></span>
+        <span class="text-right text-sm font-semibold tabular-nums">&#2547;421.30</span></a></li>
+      <li><a href="02-welcome.html" class="flex items-center gap-3 rounded-2xl bg-white px-3 py-2.5 shadow-sm ring-1 ring-black/5 dark:bg-[#1A1320] dark:ring-white/10">
+        <span class="grid h-10 w-10 place-items-center rounded-full bg-emerald-700 text-sm font-bold text-white">PS</span>
+        <span class="min-w-0 flex-1"><span class="block truncate text-[15px] font-semibold">Priya Saha</span><span class="block text-xs text-slate-500 dark:text-slate-400">01316-789005 &middot; PIN 12345</span></span>
+        <span class="text-right text-sm font-semibold tabular-nums">&#2547;655.00</span></a></li>
+      <li><a href="02-welcome.html" class="flex items-center gap-3 rounded-2xl bg-white px-3 py-2.5 shadow-sm ring-1 ring-black/5 dark:bg-[#1A1320] dark:ring-white/10">
+        <span class="grid h-10 w-10 place-items-center rounded-full bg-stone-500 text-sm font-bold text-white">HM</span>
+        <span class="min-w-0 flex-1"><span class="block truncate text-[15px] font-semibold">Habib Mia</span><span class="block text-xs text-slate-500 dark:text-slate-400">01417-890106 &middot; PIN 12345</span></span>
+        <span class="text-right text-sm font-semibold tabular-nums">&#2547;470.00</span></a></li>
+    </ul>
+
+    <h2 class="mb-2 mt-6 px-1 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">3 demo agents (cash-out points)</h2>
+    <ul class="divide-y divide-black/5 overflow-hidden rounded-2xl bg-white text-sm ring-1 ring-black/5 dark:divide-white/10 dark:bg-[#1A1320] dark:ring-white/10">
+      <li class="flex items-center justify-between px-4 py-2.5"><span class="font-medium">Mirpur Telecom</span><span class="tabular-nums text-slate-500 dark:text-slate-400">01755-000111</span></li>
+      <li class="flex items-center justify-between px-4 py-2.5"><span class="font-medium">Dhanmondi Store</span><span class="tabular-nums text-slate-500 dark:text-slate-400">01855-000222</span></li>
+      <li class="flex items-center justify-between px-4 py-2.5"><span class="font-medium">Uttara Point</span><span class="tabular-nums text-slate-500 dark:text-slate-400">01955-000333</span></li>
+    </ul>
+
+    <a href="01-choose-customer.html" class="mt-6 flex items-center justify-center gap-2 rounded-2xl border border-dashed border-bk-400/60 px-4 py-3 text-sm font-semibold text-bk-600 transition hover:bg-bk-50 dark:text-bk-200 dark:hover:bg-bk-500/10">
+      <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+      Reset demo to fresh start
+    </a>
+  </main>
+
+  <!-- opening splash: plays once on load, then fades away to reveal the picker -->
+  <div class="splash absolute inset-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-gradient-to-br from-bk-500 via-bk-600 to-[#4A0624] text-white" aria-hidden="true">
+    <div class="pointer-events-none absolute -left-20 -top-20 h-72 w-72 rounded-full bg-fuchsia-400/30 blur-3xl"></div>
+    <div class="pointer-events-none absolute -bottom-24 -right-16 h-72 w-72 rounded-full bg-violet-500/30 blur-3xl"></div>
+    <div class="relative grid h-28 w-28 place-items-center">
+      <span class="halo absolute inset-0 rounded-[34px] bg-white/30"></span>
+      <svg viewBox="0 0 32 32" class="logo-in relative h-24 w-24 drop-shadow-2xl"><rect width="32" height="32" rx="9" fill="#fff"/><path class="draw" d="M8.5 22.5v-13l9 13v-13" fill="none" stroke="#E2136E" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/><path class="draw" d="M21.5 11.5L26 16l-4.5 4.5" fill="none" stroke="#8B5CF6" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" style="animation-delay:1s"/></svg>
+    </div>
+    <p class="tag-in relative mt-7 text-4xl font-extrabold tracking-tight" style="animation-delay:.9s">MFS Next</p>
+    <p class="tag-in relative mt-2 text-sm font-medium uppercase tracking-[.25em] text-white/80" style="animation-delay:1.15s">Next-Generation MFS</p>
+  </div>
+</div>
+</body>
+</html>

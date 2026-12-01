@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>App: Turn on auto-approve</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>tailwind.config={darkMode:'media',theme:{extend:{colors:{bk:{50:'#FFF0F6',100:'#FFD9E8',200:'#FFB3D1',400:'#F2559A',500:'#E2136E',600:'#C70F60',700:'#9E0B4C',900:'#4A0624'}}}}}</script>
+<link rel="stylesheet" href="../styles.css">
+<style>
+@keyframes fade{from{opacity:0}}
+@keyframes dialog{from{opacity:0;transform:translateY(24px) scale(.9)}}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+@keyframes zap{0%,100%{transform:rotate(0) scale(1)}20%{transform:rotate(-12deg) scale(1.1)}40%{transform:rotate(10deg) scale(1.1)}60%{transform:rotate(0) scale(1)}}
+.fade{animation:fade .35s ease backwards}
+.dialog{animation:dialog .5s cubic-bezier(.34,1.4,.64,1) backwards}
+.rise{animation:rise .45s cubic-bezier(.22,1,.36,1) backwards}
+.zap{animation:zap 1.4s ease-in-out .6s 2 backwards}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<!-- R-IDs: R-10 -->
+<div class="screen bg-[#FBF6F9] text-slate-800 dark:bg-[#0F0B12] dark:text-slate-100">
+
+  <!-- settings behind -->
+  <header class="bg-gradient-to-br from-bk-500 via-bk-600 to-[#6E0839] px-4 pb-6 pt-5 text-white" aria-hidden="true">
+    <div class="mb-3 flex items-center gap-2">
+      <svg viewBox="0 0 32 32" class="h-6 w-6 shrink-0 drop-shadow" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#fff"/><path d="M8.5 22.5v-13l9 13v-13" fill="none" stroke="#E2136E" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M21.5 11.5L26 16l-4.5 4.5" fill="none" stroke="#8B5CF6" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span class="text-[13px] font-bold tracking-tight">MFS Next</span>
+    </div>
+    <div class="flex items-center gap-3"><span class="h-9 w-9 rounded-full bg-white/15"></span><span class="text-lg font-bold">Settings</span></div>
+  </header>
+  <div class="flex-1 px-4 pt-5" aria-hidden="true">
+    <div class="h-24 rounded-2xl bg-bk-50 dark:bg-bk-500/10"></div>
+    <div class="mt-6 space-y-px overflow-hidden rounded-2xl bg-white ring-1 ring-black/5 dark:bg-[#1A1320]">
+      <div class="flex items-center gap-3 px-4 py-4"><span class="h-9 w-9 rounded-xl bg-fuchsia-100 dark:bg-fuchsia-500/15"></span><span class="flex-1 text-sm font-semibold">Send money</span><span class="relative h-7 w-12 rounded-full bg-bk-500"><span class="absolute right-1 top-1 h-5 w-5 rounded-full bg-white"></span></span></div>
+      <div class="flex items-center gap-3 px-4 py-4"><span class="h-9 w-9 rounded-xl bg-bk-50 dark:bg-bk-500/15"></span><span class="flex-1 text-sm font-semibold">Cash out</span><span class="h-7 w-12 rounded-full bg-slate-300 dark:bg-white/15"></span></div>
+      <div class="flex items-center gap-3 px-4 py-4"><span class="h-9 w-9 rounded-xl bg-violet-100 dark:bg-violet-500/15"></span><span class="flex-1 text-sm font-semibold">Mobile recharge</span><span class="h-7 w-12 rounded-full bg-slate-300 dark:bg-white/15"></span></div>
+    </div>
+  </div>
+
+  <div class="fade absolute inset-0 bg-[#1A0410]/55 backdrop-blur-[3px]"></div>
+
+  <div class="absolute inset-0 flex items-center px-5">
+  <section role="dialog" aria-modal="true" aria-labelledby="dlg-title" class="dialog w-full rounded-[28px] bg-white p-6 shadow-2xl dark:bg-[#18121C]" style="animation-delay:.1s">
+    <span class="zap mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-bk-500 to-fuchsia-600 text-white shadow-lg shadow-bk-500/40">
+      <svg viewBox="0 0 24 24" class="h-7 w-7" fill="currentColor" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>
+    </span>
+    <h2 id="dlg-title" class="rise mt-4 text-center text-lg font-bold leading-snug" style="animation-delay:.3s">Turn on auto-approve for Send money?</h2>
+    <p class="rise mt-2 text-center text-[13px] leading-relaxed text-slate-600 dark:text-slate-300" style="animation-delay:.38s">Direct commands with every detail, like <b class="text-bk-600 dark:text-bk-200">&ldquo;send 50tk to Tania&rdquo;</b>, will run <b>without asking you to confirm</b>.</p>
+    <ul class="rise mt-4 space-y-2 rounded-2xl bg-slate-50 p-3 text-[12.5px] dark:bg-white/5" style="animation-delay:.46s">
+      <li class="flex gap-2"><span class="text-emerald-600 dark:text-emerald-400">&#10003;</span>Your PIN is still asked every time.</li>
+      <li class="flex gap-2"><span class="text-emerald-600 dark:text-emerald-400">&#10003;</span>Requests and incomplete commands still ask to confirm.</li>
+      <li class="flex gap-2"><span class="text-emerald-600 dark:text-emerald-400">&#10003;</span>Only Send money. Cash out and recharge stay as they are.</li>
+    </ul>
+    <div class="rise mt-5 flex gap-3" style="animation-delay:.54s">
+      <a href="16-settings.html" class="flex-1 rounded-2xl bg-slate-100 py-3.5 text-center text-sm font-semibold text-slate-600 transition hover:bg-slate-200 dark:bg-white/5 dark:text-slate-300">Not now</a>
+      <a href="18-auto-approved-send.html" class="flex-[1.4] rounded-2xl bg-gradient-to-r from-bk-500 to-fuchsia-600 py-3.5 text-center text-sm font-semibold text-white shadow-lg shadow-bk-500/30 transition hover:shadow-xl active:scale-[.98]">I agree, turn on</a>
+    </div>
+  </section>
+  </div>
+</div>
+</body>
+</html>
