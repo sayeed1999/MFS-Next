@@ -1,0 +1,7 @@
+.env
+.env.local
+.git
+*.db
+*.db-shm
+*.db-wal
+*_test.go

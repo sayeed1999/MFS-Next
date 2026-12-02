@@ -37,3 +37,109 @@ Input: T-04
 Stage: MVP
 User answers: Target is prototype. The user pre-approved: on any open choice, take the option most appropriate for a prototype and record it as a decision; do not return question for choices you can settle that way. If no real ANTHROPIC_API_KEY is available, verify with fakes/stubs and mark live-LLM checks NOT VERIFIED rather than blocking. End with the RESULT block.
 
+[2026-12-02T12:00:00+06:00] [architect] [prompt]
+The user noticed there is no docker-compose file at the repo root (/Users/sayeed_1999/Dev/mfs-next). The repo has three projects: `assistant`, `mfs`, and `web`. The user expects the architecture to include a root-level compose.yaml that runs all three with one `docker compose up`.
+
+Please:
+1. Review docs/architecture.md, docs/tasks.md and docs/tasks/*.md, plus the current repo layout, to see whether a Compose task (and Dockerfiles) was planned for these three services. Tasks T-01..T-03 are reportedly finished and T-04 is in progress.
+2. If the Compose task is missing or wrongly scoped, fix the architecture and task docs: add or update a task for devops-engineer that produces a root compose.yaml (plus a Dockerfile per service) starting assistant, mfs, web (and any DB or other runtime services the architecture needs), with correct ordering relative to the foundation tasks.
+3. Do not write the Dockerfiles or compose.yaml yourself unless your role allows it. Specify them precisely in the task spec for devops-engineer.
+4. Report back: what was missing, what you changed, and the recommended next agent to run.
+
+Ask the user via AskUserQuestion only if a decision is genuinely theirs.
+
+[2026-12-02T12:00:00+00:00] [architect] [prompt]
+The user asks you to:
+1. Check whether T-04 (ai-engineer, in progress) and T-05 (frontend-engineer, todo) are independent per docs/tasks.md and the task specs, so they can run in parallel. State clearly yes/no with the reason (shared files, dependency edges, contract dependencies).
+2. Check T-01, T-02 and T-03: if their acceptance criteria are actually met in the repo (verify by reading the code and, where cheap, running the build/tests), mark them `done` in docs/tasks.md (use whatever status vocabulary the task-breakdown skill defines; if the vocabulary has `built` vs `done`, follow it and explain). If any are not met, leave them and say why.
+3. Update docs/tasks.md so the run order reflects parallelism, e.g. T-04 and T-05 can run together, then T-06.
+Do not write application code, Dockerfiles or compose.yaml. Report back concisely: status of each of T-01..T-06, whether T-04 and T-05 can run in parallel, and the next agents to launch.
+
+[2026-12-02T14:00:00+00:00] [user] [prompt]
+Finish tasks T-04 and T-05 end to end (run ai-engineer and frontend-engineer in parallel; do not run T-06).
+
+[2026-12-02T14:00:30+00:00] [orchestrator -> ai-engineer] [prompt]
+Input: T-04
+Stage: MVP
+User answers: Target is prototype. Pre-approved: take the most appropriate prototype option and record it as a decision. No real ANTHROPIC_API_KEY: verify with fakes, mark live-LLM checks NOT VERIFIED. End with the RESULT block.
+
+[2026-12-02T14:00:30+00:00] [orchestrator -> frontend-engineer] [prompt]
+Input: T-05
+Stage: MVP
+User answers: Target is prototype. Pre-approved: take the most appropriate prototype option and record it as a decision. End with the RESULT block.
+
+[2026-12-02T12:00:00+06:00] [frontend-engineer] [prompt]
+Input: T-05
+Stage: MVP
+User answers: Target is prototype. Pre-approved: on any open choice, take the most appropriate prototype option and record it as a decision; do not return question for choices you can settle that way. End with the RESULT block.
+
+[2026-12-02T08:34:00+06:00] [ai-engineer] [prompt]
+Input: T-04
+Stage: MVP
+User answers: Target is prototype. Pre-approved: on any open choice, take the most appropriate prototype option and record it as a decision; do not return question for choices you can settle that way. If no real ANTHROPIC_API_KEY, verify with fakes/stubs and mark live-LLM checks NOT VERIFIED rather than blocking. Existing partial work in assistant/ai/ (errors, fake_model, llm) - continue it. End with the RESULT block.
+
+[2026-12-02T15:00:00+06:00] [user] [prompt]
+The user explicitly authorized this sequence in /Users/sayeed_1999/Dev/mfs-next: Step 1 (parallel) engineers write own Dockerfile + .dockerignore (web: frontend-engineer; mfs: backend-engineer; assistant: backend/ai-engineer). Step 2: devops-engineer writes root compose.yaml and .env.example, verifies with docker compose build/up/health/down, never deploys. Step 3: update docs/tasks.md and docs/flow.md, report, recommend qa-tester.
+
+[2026-12-02T15:01:00+06:00] [orchestrator -> frontend-engineer] [prompt]
+Input: T-06 (Dockerfile part only). Stage: MVP. Write web/Dockerfile and web/.dockerignore per docs/tasks/T-06.md and docs/architecture.md section 11 (Next.js standalone, pnpm, NEXT_PUBLIC_API_URL build ARG default http://localhost:8000, non-root, port 3000, healthcheck without curl). User override: engineers write Dockerfiles, not devops. Do not write compose.yaml. End with the RESULT block.
+
+[2026-12-02T15:01:00+06:00] [orchestrator -> backend-engineer] [prompt]
+Input: T-06 (Dockerfile part only). Stage: MVP. Write mfs/Dockerfile + mfs/.dockerignore (Go 1.25, CGO off, migrate, seed only if empty, serve; SQLite at /data; non-root; port 8080; healthcheck without curl) AND assistant/Dockerfile + assistant/.dockerignore (Python 3.12 slim, uv, uvicorn 8000, non-root, urllib healthcheck, must start without ANTHROPIC_API_KEY). Follow docs/tasks/T-06.md and docs/architecture.md section 11. User override: engineers write Dockerfiles, not devops. Do not write compose.yaml. End with the RESULT block.
+
+[2026-12-02T15:10:00+06:00] [orchestrator -> devops-engineer] [prompt]
+Input: T-06 (compose part). Stage: MVP. Dockerfiles and .dockerignore for web, mfs, assistant are already written by the engineers per user override; do not rewrite them unless broken. Write root compose.yaml and root .env.example per docs/tasks/T-06.md and docs/architecture.md section 11: services mfs, assistant, web; depends_on service_healthy (web waits assistant, assistant waits mfs); publish only 8000 and 3000; mfs-data volume; secrets via root .env; stack must start healthy without an API key. If Docker is available verify with docker compose build, up -d, health checks, then down; otherwise mark NOT VERIFIED. Never deploy. End with the RESULT block.
+
+[2026-12-02T15:30:00+06:00] [architect] [prompt]
+The user asks: "Why does the codebase have anthropic all over the place? I want to get rid of vendor lock. The codebase should support both Anthropic and OpenRouter centrally from one factory or strategy, and a method like get_ai_client will provide that so the whole codebase still works with both Anthropic and OpenRouter just by tweaking env flags."
+
+Context: repo at /Users/sayeed_1999/Dev/mfs-next. The AI service lives in `assistant/` (Python): `assistant/ai/llm.py` (modified), plus new uncommitted files `assistant/ai/flows.py, guardrails.py, loop.py, prompts.py, replies.py, service.py, store.py, tools.py`, `assistant/main.py`, tests in `assistant/tests/test_ai_engine.py`. Docs: `docs/architecture.md`, `contracts/ai.md` (if present), `docs/tasks.md`, `docs/tasks/T-*.md`. Env template: `.env.example`, `compose.yaml`.
+
+Your job:
+1. Grep the codebase for every Anthropic-specific coupling and explain briefly why it ended up this way.
+2. Design a provider-agnostic LLM layer: a single `get_ai_client()` factory (strategy pattern) selected by env flags (LLM_PROVIDER=anthropic|openrouter, LLM_MODEL, ANTHROPIC_API_KEY, OPENROUTER_API_KEY, OPENROUTER_BASE_URL), neutral interface and types; Anthropic adapter uses the anthropic SDK; OpenRouter adapter uses the openai SDK with base_url.
+3. Update docs/architecture.md and contracts/ai.md, env documentation, and write ONE new task spec (next free T-NN) owned by ai-engineer with files, interface, env flags, acceptance criteria.
+4. Do NOT implement application code. Ask the user for genuine decisions.
+
+Return a concise summary: where the Anthropic coupling is, the chosen design, the files you wrote/updated, and the task id.
+
+[2026-12-02T08:55:19+06:00] [ai-engineer] [prompt]
+Implement task T-17 in /Users/sayeed_1999/Dev/mfs-next: docs/tasks/T-17.md ("AI provider abstraction: get_ai_client for Anthropic and OpenRouter"). Read the spec, the "Provider abstraction" section of contracts/ai.md, and docs/architecture.md first; follow them exactly.
+
+Summary of the design (the spec is authoritative):
+- Turn assistant/ai/llm.py into a package assistant/ai/llm/ so that existing `from ai.llm import ...` keeps working.
+- Neutral types: ToolSpec, ToolCall, ToolResult, Message, ToolChoice, FinishReason, Usage, LLMResponse. LLMClient interface: `async chat(*, system, messages, tools, tool_choice="auto", max_tokens=512, temperature=0) -> LLMResponse`.
+- get_ai_client(settings, logger) is a registry/factory keyed by LLM_PROVIDER (anthropic|openrouter, default anthropic). It is called once in main.py. An unknown provider makes the service refuse to start; a missing key means chat answers "assistant unavailable".
+- Anthropic adapter (the only file that imports anthropic) and OpenRouter adapter (the only file that imports openai, with base_url OPENROUTER_BASE_URL). Translate tool calls and results both ways as the contract says. The loop decides from tool_calls, never from the finish reason. Timeouts map to 503 AI_PROVIDER_TIMEOUT and other provider errors to 502 AI_PROVIDER_ERROR. Logs carry provider, model and usage only.
+- Refactor loop.py, tools.py, fake_model.py (rename to FakeLLMClient), service.py, main.py, config.py, conftest.py and the tests to use only the neutral types. Env: LLM_PROVIDER, LLM_MODEL, ANTHROPIC_API_KEY, OPENROUTER_API_KEY, OPENROUTER_BASE_URL, LLM_TIMEOUT_SECONDS, LLM_MAX_RETRIES, replacing AI_MODEL, AI_TIMEOUT_SECONDS and AI_MAX_RETRIES. Defaults: anthropic, with OpenRouter model anthropic/claude-haiku-4.5.
+- Make the .env.example (root and assistant/), compose.yaml, assistant/Dockerfile and pyproject.toml (add openai) changes listed in the spec.
+- Write the tests for all 12 acceptance checks, with no network access. Run the full assistant test suite and make sure it passes. Report the exact test output.
+
+Note: the working tree has uncommitted changes from earlier tasks. Don't revert or commit anything. If the contract or spec is wrong or contradictory, report it as a handoff instead of working around it.
+
+Return: files changed, test results (pass/fail counts), the acceptance checks you met, and any deviations or handoffs.
+
+[2026-12-02T12:00:00+06:00] [user] [prompt]
+identify how many tasks can we finish in next 10-15 minutes from task list and invoke all of them in parallel if possible else sequential via agent order we have, stop on a point upto which we can test and say so, where you stopped, so i can start from there, but dont stop half broken, like atleast upto T-13? or if possible in 15mins, finish all
+
+[2026-12-02T12:01:00+06:00] [orchestrator -> ai-engineer, backend-engineer, frontend-engineer] [prompt]
+Batch 1 (parallel): Input T-17 (ai-engineer, verify/finish and set built); Input T-07 (backend-engineer, mfs/); Input T-12 then T-13 (frontend-engineer, web/). Stage: MVP. Pre-approved: choose prototype defaults, record decisions, do not return question. End with RESULT block.
+
+
+[2026-12-02T12:02:00+06:00] [backend-engineer] [prompt]
+Input: T-07
+Stage: MVP
+Implement per docs/tasks/T-07.md (mfs/ only). Run tests, set T-07 built in docs/tasks.md (edit only that line). Pre-approved: choose prototype defaults, record decisions, don't return question. End with the RESULT block.
+
+
+[2026-12-02T09:08:30+06:00] [frontend-engineer] [prompt]
+Input: T-12 then T-13 (do sequentially, same session, web/ only)
+Stage: MVP
+Implement per docs/tasks/T-12.md and T-13.md. Run lint/tsc/build, set both built in docs/tasks.md (edit only those lines). Pre-approved: choose prototype defaults, record decisions, don't return question. End with the RESULT block.
+
+
+[2026-12-02T12:02:00+06:00] [ai-engineer] [prompt]
+Input: T-17
+Stage: MVP
+Work exists already in assistant/ai/llm/ etc. Verify against docs/tasks/T-17.md acceptance checks, finish anything missing, run assistant tests, set T-17 to built in docs/tasks.md. Pre-approved: choose prototype defaults, record decisions, don't return question. Don't touch mfs/ or web/. End with the RESULT block.
+

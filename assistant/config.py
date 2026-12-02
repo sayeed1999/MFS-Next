@@ -2,7 +2,7 @@
 
 import json
 from functools import lru_cache
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -41,12 +41,24 @@ class MfsSettings(BaseSettings):
 
 
 class AISettings(BaseSettings):
+    """LLM provider (contracts/ai.md, Provider abstraction). Only the selected provider's key
+    is used; an empty key starts the service but every chat call answers AI_PROVIDER_ERROR.
+    Provider default models live in ai/llm/factory.py."""
+
     model_config = _common
 
-    anthropic_api_key: str = Field(..., repr=False)
-    ai_model: str = Field(default="claude-haiku-4-5")
-    ai_timeout_seconds: float = Field(default=20.0)
-    ai_max_retries: int = Field(default=2)
+    llm_provider: Literal["anthropic", "openrouter"] = Field(default="openrouter")
+    llm_model: str = Field(default="")
+    anthropic_api_key: str = Field(default="", repr=False)
+    openrouter_api_key: str = Field(default="", repr=False)
+    openrouter_base_url: str = Field(default="https://openrouter.ai/api/v1")
+    llm_timeout_seconds: float = Field(default=20.0)
+    llm_max_retries: int = Field(default=2)
+
+    @field_validator("llm_provider", mode="before")
+    @classmethod
+    def _normalize_provider(cls, value: Any) -> Any:
+        return value.strip().lower() if isinstance(value, str) else value
 
 
 class Settings:

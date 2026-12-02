@@ -5,7 +5,7 @@ The project is developed using: [aidlc-agent-crew](https://github.com/sayeed1999
 The prototype mockups are deployed in: [MFS-Next](https://sayeed1999.github.io/mfs-next/index.html)
 
 ## Run locally (prototype, no real money)
-- Copy `assistant/.env.example` to `assistant/.env` and set `ANTHROPIC_API_KEY`.
+- Copy `.env.example` to `.env`. Pick the AI provider with `LLM_PROVIDER`: `openrouter` (default, user decision; free model `google/gemma-4-31b-it:free`) or `anthropic`, and set its key (`OPENROUTER_API_KEY` or `ANTHROPIC_API_KEY`). No code change is needed to switch (T-17). Free OpenRouter models have tight rate limits and may log prompts.
 - `docker compose up --build` then open http://localhost:3000.
 - Services: `web` (3000) -> `assistant` (8000, FastAPI, AI engine, MCP client) -> `mfs` (internal, Go, SQLite ledger, MCP server).
 - Design: `docs/architecture.md`, `contracts/api.md`, `contracts/ai.md`. Tasks: `docs/tasks.md`.
@@ -17,7 +17,7 @@ The prototype mockups are deployed in: [MFS-Next](https://sayeed1999.github.io/m
 flowchart LR
     U([Customer]) --> W["web<br/>Next.js :3000"]
     W -- "REST /v1" --> A["assistant<br/>FastAPI :8000<br/>AI engine + MCP client"]
-    A -- "tool calls" --> L[["Anthropic LLM<br/>interprets only"]]
+    A -- "tool calls" --> L[["LLM: Anthropic or OpenRouter<br/>(LLM_PROVIDER)<br/>interprets only"]]
     A -- "MCP /mcp<br/>(internal only)" --> M["mfs<br/>Go :8080<br/>MCP server"]
     M --> D[("SQLite ledger<br/>mfs-data volume")]
 ```

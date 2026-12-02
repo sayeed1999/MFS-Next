@@ -9,6 +9,8 @@ Target: prototype
 - Decisions taken by the architect under that rule (each is the recommended option):
   - Auth: none (prototype). The demo customer picker (R-02) stands in for sign-in. The demo PIN (R-05) is checked by `mfs/`.
   - AI provider Anthropic, model `claude-haiku-4-5` (fast, cheap, strong tool calling). Data sent: chat text only, all demo data.
+  - Changed: 2026-12-02 no vendor lock (user request): provider chosen by env `LLM_PROVIDER` = `openrouter` (OpenAI-compatible API) or `anthropic`.
+  - Changed: 2026-12-02 user decision: default provider `openrouter` (was `anthropic`), default OpenRouter model `google/gemma-4-31b-it:free` (a free model; was `anthropic/claude-haiku-4.5`), chosen from the live OpenRouter model list: ids ending `:free` whose `supported_parameters` include `tools` and `tool_choice`; an instruct model with native function calling and a 256K context. Anthropic stays fully supported with `LLM_PROVIDER=anthropic`. Note: free models must support `tools`, have tight rate limits, and the upstream may log prompts (demo data only). Rejected: LangChain as the switch layer (stack-defaults: never add it only to call one model); LiteLLM (extra dependency for two adapters we can write in ~150 lines).
   - AI runtime `direct`: a bounded tool loop plus a small deterministic flow engine. LangGraph rejected: the flows are fixed and short, and chat state may be lost (prototype).
   - Money in JSON and storage is integer poisha (`*_poisha`); the LLM speaks whole taka.
   - Fees and operator lookup are computed once, in `mfs/ledger/`.
@@ -23,7 +25,7 @@ Target: prototype
 - Mobile: none (PRD platform: web).
 - Database: SQLite (`modernc.org/sqlite`) in `mfs/`, file in the `mfs-data` named volume. sqlc + golang-migrate.
 - Auth: none (prototype). Demo PIN 12345 per customer, checked by `mfs/`.
-- AI provider: Anthropic `claude-haiku-4-5` (env `AI_MODEL`), Python `anthropic` SDK.
+- AI provider: switchable, `LLM_PROVIDER=openrouter` (default, `openai` SDK with `base_url`, default model `google/gemma-4-31b-it:free`, free) or `anthropic` (`anthropic` SDK, `claude-haiku-4-5`); `LLM_MODEL` overrides. One factory `get_ai_client()` in `assistant/ai/llm/`; details in `contracts/ai.md`, Provider abstraction.
 - AI runtime: direct - default; no workflow signal needs LangGraph.
 - Containers and hosting: Docker Compose, local only.
 
@@ -42,7 +44,8 @@ assistant/                 # Python, FastAPI, port 8000, no database
   errors.py                # contract error format, exception handlers
   customers/               # router.py, service.py, schemas.py (customers, settings, demo reset)
   conversations/           # router.py, service.py, schemas.py (chat, PIN)
-  ai/                      # provider client, tools, guardrails, loop, flows, replies, store, service.py
+  ai/                      # tools, guardrails, loop, flows, replies, store, service.py
+    llm/                   # types.py, base.py (LLMClient), factory.py (get_ai_client), anthropic_provider.py, openrouter_provider.py, fake.py
   mcp-client/              # uv workspace member, src/mcp_client/: client.py, http.py, fake.py
   tests/  pyproject.toml  uv.lock  Dockerfile  .env.example  README.md
 mfs/                       # Go, Echo v5, port 8080, internal only
@@ -57,7 +60,7 @@ mfs/                       # Go, Echo v5, port 8080, internal only
 web/                       # Next.js; src/app, src/components, src/lib/{api,config.ts,logger.ts}
 compose.yaml  docs/  contracts/  tests/
 ```
-- Rules: feature folders never import each other. Only `assistant/ai/` imports `anthropic`. Only `assistant/mcp-client/` imports `mcp`. `mcp-client/` and `mcp-server/` import nothing from their service. Packages get config and logger through constructors. `assistant` endpoints that touch MCP or the AI engine are `async def` (the `mcp` SDK is async); others plain `def`.
+- Rules: feature folders never import each other. Only `assistant/ai/llm/anthropic_provider.py` imports `anthropic` and only `assistant/ai/llm/openrouter_provider.py` imports `openai`; the rest of the code uses the neutral types in `ai/llm/types.py`. Only `assistant/mcp-client/` imports `mcp`. `mcp-client/` and `mcp-server/` import nothing from their service. Packages get config and logger through constructors. `assistant` endpoints that touch MCP or the AI engine are `async def` (the `mcp` SDK is async); others plain `def`.
 
 ## 4. Commands
 - assistant (in `assistant/`): `uv sync` | `uv run uvicorn main:app --reload` | `uv run pytest` | `uv run ruff check .` and `uv run ruff format --check .`
@@ -105,14 +108,15 @@ compose.yaml  docs/  contracts/  tests/
 ## 11. Runtime services
 - One `compose.yaml` at the repo root starts every service.
 - mfs: build `mfs/` - port 8080, internal only (not published) - env: DATABASE_URL (`file:/data/mfs.db`), SEED_MODE (`demo`), PORT, LOG_LEVEL - volume `mfs-data:/data` - health: GET /health - start: `migrate`, `seed` (only when the database is empty), `serve`.
-- assistant: build `assistant/` - port 8000 - env: MFS_MCP_URL (`http://mfs:8080/mcp`), ANTHROPIC_API_KEY, AI_MODEL, AI_TIMEOUT_SECONDS, AI_MAX_RETRIES, CORS_ORIGINS, LOG_LEVEL - health: GET /health - start: `uvicorn main:app --host 0.0.0.0 --port 8000 --workers 1` - depends on mfs healthy.
+- assistant: build `assistant/` - port 8000 - env: MFS_MCP_URL (`http://mfs:8080/mcp`), LLM_PROVIDER, LLM_MODEL, ANTHROPIC_API_KEY, OPENROUTER_API_KEY, OPENROUTER_BASE_URL, LLM_TIMEOUT_SECONDS, LLM_MAX_RETRIES, CORS_ORIGINS, LOG_LEVEL - health: GET /health - start: `uvicorn main:app --host 0.0.0.0 --port 8000 --workers 1` - depends on mfs healthy.
 - web: build `web/` - port 3000 - env: NEXT_PUBLIC_API_URL (`http://localhost:8000`) - health: GET / - depends on assistant healthy.
+- Compose build contexts are `./mfs`, `./assistant`, `./web` (mixed languages, no shared code). Secrets come from a root `.env` (gitignored; `.env.example` committed), not from `assistant/.env`. The `compose.yaml` and Dockerfiles do not exist until T-06 runs (after T-04 and T-05).
 - Local: `docker compose up --build`. Host: local only. No `db` service (SQLite).
 
 ## 12. Limits
 - Pretend money only. Anyone can act as any customer; every PIN is 12345 and shown on screen.
 - An unfinished chat is lost if the assistant restarts; balances and history are kept.
-- Needs an internet connection and an Anthropic API key for chat; without it the chat replies "assistant unavailable".
+- Needs an internet connection and an API key for the chosen provider (Anthropic or OpenRouter) for chat; without it the chat replies "assistant unavailable". Through OpenRouter, chat text also passes through OpenRouter, and a model without tool calling will not work.
 - One presenter at a time; not built for many users.
 
 ## 13. Upgrade path

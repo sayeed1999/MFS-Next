@@ -11,6 +11,8 @@ from mcp_client import MfsClient, MfsClientConfig
 from mcp_client.http import HttpMfsClient
 from pydantic import ValidationError
 
+from ai.llm import get_ai_client
+from ai.service import ChatEngine
 from config import Settings, get_settings
 from errors import install_error_handlers, unhandled_response
 from logger import get_logger, setup_logging
@@ -26,8 +28,11 @@ def _load_settings() -> Settings:
     try:
         return get_settings()
     except ValidationError as exc:
-        missing = sorted({str(e["loc"][0]).upper() for e in exc.errors() if e.get("loc")})
-        print(f"config error: missing or invalid env: {', '.join(missing)}", file=sys.stderr)
+        # Name and rule only, never the value (it may be a key).
+        problems = sorted(
+            {f"{str(e['loc'][0]).upper()} ({e['msg']})" for e in exc.errors() if e.get("loc")}
+        )
+        print(f"config error: missing or invalid env: {', '.join(problems)}", file=sys.stderr)
         raise SystemExit(1) from None
 
 
@@ -47,6 +52,12 @@ def build_mfs_client() -> MfsClient:
 
 app = FastAPI(title="MFS Next assistant", version="0.1.0")
 app.state.mfs = build_mfs_client()
+app.state.chat = ChatEngine(
+    settings.ai,
+    app.state.mfs,
+    get_ai_client(settings.ai, get_logger("assistant.ai")),
+    get_logger("assistant.ai"),
+)
 install_error_handlers(app)
 
 

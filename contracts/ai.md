@@ -1,6 +1,7 @@
 # AI Contract
-- Provider: Anthropic
-- Model: `claude-haiku-4-5` (env `AI_MODEL`), temperature 0, max_tokens 512
+- Provider: switchable by env, no code change: `LLM_PROVIDER=openrouter` (default, user decision 2026-12-02) or `anthropic`. See Provider abstraction.
+- Model: env `LLM_MODEL`; empty means the provider default (`openrouter`: `google/gemma-4-31b-it:free`, free, user decision 2026-12-02; `anthropic`: `claude-haiku-4-5`). Temperature 0, max_tokens 512. The model must support tool calling.
+- Changed: 2026-12-02 vendor-neutral provider layer (user request). Was Anthropic only, env `AI_MODEL`. Built by T-17.
 - Runtime: direct - default. A bounded tool-calling loop plus a deterministic flow engine. No LangGraph: the flows are short and fixed, no human-in-the-loop resume beyond the PIN step, and chat state may be lost (prototype).
 - Backend module: `assistant/ai/`
 - MCP: client only. Server `mfs` at env `MFS_MCP_URL`, through `assistant/mcp-client/`. MFS tools used: all 9 in `contracts/api.md`, MFS MCP tools. The LLM never sees or calls MFS tools.
@@ -31,21 +32,62 @@
 ## Backend integration interface
 - Entrypoint: `assistant/ai/service.py`
 - Callable: `class ChatEngine` built once in `main.py`:
-  - `ChatEngine(settings: AISettings, mfs: mcp_client.MfsClient, model: ModelClient, logger: logging.Logger)`
+  - `ChatEngine(settings: AISettings, mfs: mcp_client.MfsClient, model: LLMClient, logger: logging.Logger)`
   - `async def start_conversation(customer_id: str) -> dict` (ChatReply)
   - `async def handle_message(conversation_id: str, text: str) -> dict` (ChatReply)
   - `async def submit_pin(conversation_id: str, pin: str) -> dict` (ChatReply)
   - `def reset_all() -> None` (drops every conversation; called after `reset_demo`)
-- Async because the `mcp` SDK and `anthropic.AsyncAnthropic` are async; the chat endpoints are `async def`.
+- Async because the `mcp` SDK and both provider SDKs (`anthropic.AsyncAnthropic`, `openai.AsyncOpenAI`) are async; the chat endpoints are `async def`.
 - Returns ChatReply exactly as in `contracts/api.md`. Raises `ai.errors.ChatError(status: int, code: str, message: str)` for the API errors listed there.
-- `ModelClient` (Protocol in `ai/llm.py`): `async def create(system: str, messages: list[dict], tools: list[dict], tool_choice: dict) -> ModelTurn` (ModelTurn: `tool_calls: list[ToolCall(id, name, arguments: dict)]`, `stop_reason: str`). `AnthropicModelClient` implements it; `FakeModelClient` (scripted tool calls) is for tests.
+- `model`: `main.py` passes `get_ai_client(settings.ai, logger)`. Tests pass `FakeLLMClient`.
+- Changed: 2026-12-02 `ModelClient`/`ModelTurn`/`AnthropicModelClient` replaced by `LLMClient`/`LLMResponse`/`get_ai_client` (T-17).
+
+## Provider abstraction (`assistant/ai/llm/`)
+- Why: no vendor lock. Every module outside `ai/llm/` uses only the neutral types below. Switching provider is an env change and a restart.
+- Strategy: one adapter class per provider, all implementing `LLMClient`. One factory picks the adapter.
+- Factory: `get_ai_client(settings: AISettings, logger: logging.Logger) -> LLMClient` in `ai/llm/factory.py`. A registry `{"anthropic": AnthropicClient, "openrouter": OpenRouterClient}` keyed by `LLM_PROVIDER` (lower-cased, trimmed). Called once in `main.py`. An unknown provider fails at startup (config validation). A missing key for the chosen provider does not fail startup; each `chat` call then raises 502 AI_PROVIDER_ERROR ("assistant unavailable").
+- Imports: only `ai/llm/anthropic_provider.py` imports `anthropic`; only `ai/llm/openrouter_provider.py` imports `openai`. Vendor types and errors never leave those files.
+- Neutral types (`ai/llm/types.py`, frozen dataclasses):
+  - `ToolSpec(name: str, description: str, parameters: dict)`: `parameters` is a JSON Schema object.
+  - `ToolCall(id: str, name: str, arguments: dict)`
+  - `ToolResult(call_id: str, content: str)`: `content` is the JSON text `{ok,status,error}`.
+  - `Message(role: "user" | "assistant" | "tool", text: str | None = None, tool_calls: tuple[ToolCall, ...] = (), tool_results: tuple[ToolResult, ...] = ())`. A `tool` message carries every result of one round.
+  - `ToolChoice = "auto" | "required" | "none"`
+  - `FinishReason = "stop" | "tool_calls" | "length" | "other"`
+  - `Usage(input_tokens: int, output_tokens: int)`
+  - `LLMResponse(text: str | None, tool_calls: list[ToolCall], finish_reason: FinishReason, usage: Usage | None)`
+- Interface (`ai/llm/base.py`): `class LLMClient(Protocol)`: attributes `provider: str`, `model: str`; `async def chat(self, *, system: str, messages: Sequence[Message], tools: Sequence[ToolSpec], tool_choice: ToolChoice = "auto", max_tokens: int = 512, temperature: float = 0) -> LLMResponse`.
+- The loop decides from `tool_calls`, never from `finish_reason` (some OpenRouter upstreams return tool calls with `stop`). `text` is never shown to the customer (Principle 5).
+- Translation, Anthropic Messages API (`anthropic` SDK, `AsyncAnthropic(api_key, timeout, max_retries)`):
+  - system -> `system=`; `user` -> `{"role":"user","content":text}`; `assistant` -> `{"role":"assistant","content":[text block if text] + [{"type":"tool_use","id","name","input":arguments}...]}` (plain string when no tool calls)
+  - `tool` -> `{"role":"user","content":[{"type":"tool_result","tool_use_id":call_id,"content":content}...]}`
+  - `ToolSpec` -> `{"name","description","input_schema":parameters}`; tool_choice `auto` -> `{"type":"auto"}`, `required` -> `{"type":"any"}`, `none` -> `{"type":"none"}`; no tools -> send neither `tools` nor `tool_choice`
+  - Response: `text` = joined text blocks or None; `tool_use` blocks -> `ToolCall(id, name, dict(input))`; stop_reason `end_turn`/`stop_sequence` -> `stop`, `tool_use` -> `tool_calls`, `max_tokens` -> `length`, else `other`; usage `input_tokens`/`output_tokens`
+  - Errors: `anthropic.APITimeoutError` -> 503 AI_PROVIDER_TIMEOUT; other `anthropic.APIError` -> 502 AI_PROVIDER_ERROR
+- Translation, OpenRouter (OpenAI-compatible Chat Completions, `openai` SDK, `AsyncOpenAI(base_url=OPENROUTER_BASE_URL, api_key, timeout, max_retries)`, no extra identifying headers):
+  - system -> first message `{"role":"system","content":system}`; `user` -> `{"role":"user","content":text}`
+  - `assistant` -> `{"role":"assistant","content":text or None,"tool_calls":[{"id","type":"function","function":{"name","arguments":json.dumps(arguments)}}...]}` (omit `tool_calls` when empty)
+  - `tool` -> one `{"role":"tool","tool_call_id":call_id,"content":content}` per result, in order
+  - `ToolSpec` -> `{"type":"function","function":{"name","description","parameters"}}`; tool_choice `auto`/`required`/`none` passed as the same string; no tools -> send neither
+  - Response: `choices[0].message`; `content` -> `text`; each `tool_calls[i]` -> `ToolCall(id or f"call_{i}", function.name, json.loads(function.arguments or "{}"))`. Arguments that are not valid JSON or not an object -> `{"_invalid_json": true}`, which Guardrail G2 rejects as INVALID_ARGUMENTS (extra fields forbidden). finish_reason `stop` -> `stop`, `tool_calls`/`function_call` -> `tool_calls`, `length` -> `length`, else `other`; usage `prompt_tokens`/`completion_tokens`
+  - Empty `choices` (OpenRouter error body with HTTP 200) -> 502 AI_PROVIDER_ERROR
+  - Errors: `openai.APITimeoutError` -> 503 AI_PROVIDER_TIMEOUT; other `openai.APIError` -> 502 AI_PROVIDER_ERROR (includes an upstream model without tool support)
+- Env (read only by `assistant/config.py`, `AISettings`):
+  - `LLM_PROVIDER`: `anthropic | openrouter`, default `openrouter` (user decision 2026-12-02)
+  - `LLM_MODEL`: default empty -> provider default above
+  - `ANTHROPIC_API_KEY`: default empty; used only when `LLM_PROVIDER=anthropic`
+  - `OPENROUTER_API_KEY`: default empty; used only when `LLM_PROVIDER=openrouter`
+  - `OPENROUTER_BASE_URL`: default `https://openrouter.ai/api/v1`
+  - `LLM_TIMEOUT_SECONDS` (default 20), `LLM_MAX_RETRIES` (default 2). Replace `AI_MODEL`, `AI_TIMEOUT_SECONDS`, `AI_MAX_RETRIES`.
+- Logs: one info line per call with `provider`, `model`, `finish_reason`, `input_tokens`, `output_tokens`, `duration_ms`. Never prompts, messages, arguments, model text, or keys.
+- Adding a provider later: one new adapter file plus one registry entry. No change outside `ai/llm/` and `config.py`.
 
 ## Engine per message (`handle_message`)
 1. Pre-router, no LLM:
    - state awaiting_pin: "cancel" or "stop" -> cancel (reason user); anything else -> "Please enter your PIN in the PIN pad, or say cancel."
    - state awaiting_confirmation or awaiting_switch: text equal (case-insensitive, trimmed) to "confirm", "yes", "ok" -> yes; "cancel", "no", "stop" -> no.
    - state awaiting_choice: an 11-digit number, or a listed match's exact full name -> pick it.
-2. Build the call: system prompt, state block (action, filled slots, pending question, allowed tools), last 6 turns, the new message. Offer only the tools allowed in the state. Round 1 uses `tool_choice: any`; later rounds `auto`.
+2. Build the call: system prompt, state block (action, filled slots, pending question, allowed tools), last 6 turns, the new message. Offer only the tools allowed in the state. Round 1 uses `tool_choice="required"`; later rounds `"auto"` (neutral values; each adapter maps them).
 3. Run each tool call through the Guardrails, then its handler. Feed back `{ "ok": bool, "status": "string", "error": "string | null" }` only. No MFS data rows go to the model.
 4. Stop when a handler ends the turn (it asked a question, showed a card, or reached confirmation or PIN), when the model returns no tool call, or at 5 rounds. Then build the ChatReply from templates.
 
@@ -188,8 +230,9 @@ All handlers live in `assistant/ai/tools.py` (schemas) and `assistant/ai/flows.p
 - Returns: { "ok": true, "status": "shown" }
 
 ## Error format (AI errors)
-- Provider timeout (`AI_TIMEOUT_SECONDS`, default 20; `AI_MAX_RETRIES` default 2, idempotent retries only): 503 AI_PROVIDER_TIMEOUT
-- Provider error or missing API key: 502 AI_PROVIDER_ERROR
+- Provider timeout (`LLM_TIMEOUT_SECONDS`, default 20; `LLM_MAX_RETRIES` default 2, SDK retries only): 503 AI_PROVIDER_TIMEOUT
+- Provider error, or missing API key for the selected `LLM_PROVIDER`: 502 AI_PROVIDER_ERROR
+- Unknown `LLM_PROVIDER`: the assistant refuses to start (config validation error naming the allowed values)
 - MFS not reachable: 503 MFS_UNAVAILABLE
 - Unknown or disallowed tool: not an HTTP error; rejected inside the loop (G1), logged as TOOL_NOT_ALLOWED
 - On any of these the conversation state is unchanged.
