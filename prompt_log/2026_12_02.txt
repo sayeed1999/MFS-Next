@@ -143,3 +143,8 @@ Input: T-17
 Stage: MVP
 Work exists already in assistant/ai/llm/ etc. Verify against docs/tasks/T-17.md acceptance checks, finish anything missing, run assistant tests, set T-17 to built in docs/tasks.md. Pre-approved: choose prototype defaults, record decisions, don't return question. Don't touch mfs/ or web/. End with the RESULT block.
 
+[2026-12-02T09:11:00+06:00] [architect] [prompt]
+The user wants the AI runtime changed from `direct` to LangGraph (workflow). Repo: /Users/sayeed_1999/Dev/mfs-next.
+Context: contracts/ai.md line 5 and docs/architecture.md (lines ~14, 29) currently say runtime `direct` (bounded tool loop + deterministic flow engine) and explicitly reject LangGraph. The user has now decided they need a LangGraph workflow for the send money, cash out and mobile recharge journeys (slot filling, validation, switching, confirmation, PIN step as human-in-the-loop interrupt/resume, execution, auto-approve).
+Do this: 1. Treat as confirmed runtime choice (langgraph; plain preferred). Do not re-ask. 2. Update docs/architecture.md and contracts/ai.md (runtime, graph shape, state schema, checkpointer, interrupts, tool loop fit, guardrails, provider abstraction T-17, conversations API/state persistence). Update docs/flow.md, README, other docs. Add dependencies. 3. Rewrite docs/tasks.md and affected T-NN specs (T-04 impact, T-09, T-10, T-11, T-17, T-06; new graph foundation task if cleaner). Keep statuses honest. 4. Keep ids/deps consistent, update run order. Report short summary.
+

@@ -4,14 +4,16 @@ Target: prototype
 
 ## 1. Decisions
 - Target: prototype (user, 2026-12-02). Demo only, no real money, local `docker compose up`.
-- Storage level: 4 for the ledger (SQLite in `mfs/`), because R-01 needs balances and history to survive a restart; level 3 (server memory in `assistant/`) for chat state, which may be lost on restart.
+- Storage level: 4 for the ledger (SQLite in `mfs/`), because R-01 needs balances and history to survive a restart; level 3 (server memory in `assistant/`) for chat state: the LangGraph in-memory checkpointer, which may be lost on restart.
 - User answers: stack named by the user (prompt_log 2026_12_01): React web, a Python service as MCP client, a Go MFS service as MCP server. Target prototype; on any open choice take the recommended option (prompt_log 2026_12_02).
 - Decisions taken by the architect under that rule (each is the recommended option):
   - Auth: none (prototype). The demo customer picker (R-02) stands in for sign-in. The demo PIN (R-05) is checked by `mfs/`.
   - AI provider Anthropic, model `claude-haiku-4-5` (fast, cheap, strong tool calling). Data sent: chat text only, all demo data.
   - Changed: 2026-12-02 no vendor lock (user request): provider chosen by env `LLM_PROVIDER` = `openrouter` (OpenAI-compatible API) or `anthropic`.
   - Changed: 2026-12-02 user decision: default provider `openrouter` (was `anthropic`), default OpenRouter model `google/gemma-4-31b-it:free` (a free model; was `anthropic/claude-haiku-4.5`), chosen from the live OpenRouter model list: ids ending `:free` whose `supported_parameters` include `tools` and `tool_choice`; an instruct model with native function calling and a 256K context. Anthropic stays fully supported with `LLM_PROVIDER=anthropic`. Note: free models must support `tools`, have tight rate limits, and the upstream may log prompts (demo data only). Rejected: LangChain as the switch layer (stack-defaults: never add it only to call one model); LiteLLM (extra dependency for two adapters we can write in ~150 lines).
-  - AI runtime `direct`: a bounded tool loop plus a small deterministic flow engine. LangGraph rejected: the flows are fixed and short, and chat state may be lost (prototype).
+  - Changed: 2026-12-02 user decision: AI runtime `langgraph` (was `direct`: bounded tool loop plus a hand-written flow engine). Signals (R-IDs): multi-step workflows whose later steps depend on earlier ones and that branch, switch and loop (R-03, R-04, R-06, R-07, R-08); a human decision mid-run that resumes at the same point: confirmation (R-05) and PIN (R-05); state kept between user messages (R-03 switching and queued actions, R-05); a step that must not be redone on retry: execution (R-05, R-10). Plain `langgraph`, no LangChain: nodes call our `LLMClient` (T-17) and `mcp_client` directly. Rejected: `langgraph+langchain` (nothing needs a LangChain component; a provider layer already exists).
+  - Checkpointer: `InMemorySaver` (ships with `langgraph`), one thread per conversation (`thread_id` = `conversation_id`). Chosen over `langgraph-checkpoint-sqlite` because the assistant has no database and prototype chat state may be lost on restart (storage level 3). Swapping is one factory (`ai/graph/checkpoint.py`).
+  - PIN safety: the PIN never enters graph state or a checkpoint. `submit_pin` stores it in a one-shot in-process vault and resumes the graph with only a random ticket; the `execute` node takes the PIN out of the vault.
   - Money in JSON and storage is integer poisha (`*_poisha`); the LLM speaks whole taka.
   - Fees and operator lookup are computed once, in `mfs/ledger/`.
   - Sending to an agent number counts as "no bkash account" (R-06 wording); the stories do not say otherwise.
@@ -26,7 +28,7 @@ Target: prototype
 - Database: SQLite (`modernc.org/sqlite`) in `mfs/`, file in the `mfs-data` named volume. sqlc + golang-migrate.
 - Auth: none (prototype). Demo PIN 12345 per customer, checked by `mfs/`.
 - AI provider: switchable, `LLM_PROVIDER=openrouter` (default, `openai` SDK with `base_url`, default model `google/gemma-4-31b-it:free`, free) or `anthropic` (`anthropic` SDK, `claude-haiku-4-5`); `LLM_MODEL` overrides. One factory `get_ai_client()` in `assistant/ai/llm/`; details in `contracts/ai.md`, Provider abstraction.
-- AI runtime: direct - default; no workflow signal needs LangGraph.
+- AI runtime: langgraph (plain, no LangChain) - R-03, R-04, R-05, R-06, R-07, R-08, R-10 (user decision 2026-12-02). Python backend, so `assistant/` stays FastAPI. Packages: `langgraph` (includes the in-memory checkpointer). Details: `contracts/ai.md`, Workflow graph.
 - Containers and hosting: Docker Compose, local only.
 
 ## 3. Repo layout
@@ -44,7 +46,8 @@ assistant/                 # Python, FastAPI, port 8000, no database
   errors.py                # contract error format, exception handlers
   customers/               # router.py, service.py, schemas.py (customers, settings, demo reset)
   conversations/           # router.py, service.py, schemas.py (chat, PIN)
-  ai/                      # tools, guardrails, loop, flows, replies, store, service.py
+  ai/                      # service.py (ChatEngine), tools, guardrails, prompts, replies, store (registry)
+    graph/                 # state.py, deps.py, builder.py, routing.py, checkpoint.py, pin_vault.py, nodes_input.py, nodes_read.py, nodes_action.py, nodes_pay.py
     llm/                   # types.py, base.py (LLMClient), factory.py (get_ai_client), anthropic_provider.py, openrouter_provider.py, fake.py
   mcp-client/              # uv workspace member, src/mcp_client/: client.py, http.py, fake.py
   tests/  pyproject.toml  uv.lock  Dockerfile  .env.example  README.md
@@ -60,7 +63,7 @@ mfs/                       # Go, Echo v5, port 8080, internal only
 web/                       # Next.js; src/app, src/components, src/lib/{api,config.ts,logger.ts}
 compose.yaml  docs/  contracts/  tests/
 ```
-- Rules: feature folders never import each other. Only `assistant/ai/llm/anthropic_provider.py` imports `anthropic` and only `assistant/ai/llm/openrouter_provider.py` imports `openai`; the rest of the code uses the neutral types in `ai/llm/types.py`. Only `assistant/mcp-client/` imports `mcp`. `mcp-client/` and `mcp-server/` import nothing from their service. Packages get config and logger through constructors. `assistant` endpoints that touch MCP or the AI engine are `async def` (the `mcp` SDK is async); others plain `def`.
+- Rules: feature folders never import each other. Only `assistant/ai/llm/anthropic_provider.py` imports `anthropic` and only `assistant/ai/llm/openrouter_provider.py` imports `openai`; the rest of the code uses the neutral types in `ai/llm/types.py`. Only `assistant/ai/graph/` and `assistant/ai/service.py` import `langgraph`. Only `assistant/mcp-client/` imports `mcp`. `mcp-client/` and `mcp-server/` import nothing from their service. Packages get config and logger through constructors. `assistant` endpoints that touch MCP or the AI engine are `async def` (the `mcp` SDK is async); others plain `def`.
 
 ## 4. Commands
 - assistant (in `assistant/`): `uv sync` | `uv run uvicorn main:app --reload` | `uv run pytest` | `uv run ruff check .` and `uv run ruff format --check .`
@@ -92,14 +95,14 @@ compose.yaml  docs/  contracts/  tests/
   - Edge: cash out 495tk -> fee round(915.75)=916 -> total 50416 > 50000 -> INSUFFICIENT_BALANCE (R-07).
 - Operator: `mfs/ledger/operator.go` from the first 3 digits: 017, 013 Grameenphone; 019, 014 Banglalink; 018, 016 Robi/Airtel; 015 Teletalk; else invalid (R-08).
 - Idempotency: each pending action has an `action_id` (UUIDv7) sent as `idempotency_key`; a repeat returns the first receipt, money moves once (R-05).
-- Chat state: `assistant/ai/store.py`, in memory per `conversation_id`; switching customer starts a new conversation (R-02).
-- Reset: `POST /v1/demo/reset` -> `mfs` `reset_demo` wipes and re-seeds in one transaction; all conversations are dropped (R-01).
+- Chat state: the LangGraph checkpoint of thread `conversation_id` (in-memory `InMemorySaver`), written after every graph step; `ai/store.py` keeps only the registry (conversation id -> customer id, per-conversation lock, max 100, least recently used dropped together with its thread). Switching customer starts a new conversation (R-02). The PIN is never in a checkpoint.
+- Reset: `POST /v1/demo/reset` -> `mfs` `reset_demo` wipes and re-seeds in one transaction; every conversation and its checkpoint thread are dropped (R-01).
 
 ## 9. Logging
 - Structured JSON, one line per entry. Levels: debug, info, warn, error.
 - Every request log: request_id, method, path, status, duration_ms. `assistant` sends `X-Request-ID` to `mfs`.
 - `mfs` logs each processing step ("Verifying PIN", "Processing payment", "Payment processed") with the transaction code.
-- Never log PINs, API keys, prompts, or LLM responses. Rejected tool calls are logged by tool name only (warn).
+- Never log PINs, API keys, prompts, LLM responses, or checkpoint contents. Rejected tool calls are logged by tool name only (warn).
 
 ## 10. Config
 - Environment variables, loaded and validated once at startup (`assistant/config.py`, `mfs/config.go`). Fail fast if a required one is missing.
@@ -115,9 +118,9 @@ compose.yaml  docs/  contracts/  tests/
 
 ## 12. Limits
 - Pretend money only. Anyone can act as any customer; every PIN is 12345 and shown on screen.
-- An unfinished chat is lost if the assistant restarts; balances and history are kept.
+- An unfinished chat (including a payment waiting for its PIN) is lost if the assistant restarts; balances and history are kept.
 - Needs an internet connection and an API key for the chosen provider (Anthropic or OpenRouter) for chat; without it the chat replies "assistant unavailable". Through OpenRouter, chat text also passes through OpenRouter, and a model without tool calling will not work.
 - One presenter at a time; not built for many users.
 
 ## 13. Upgrade path
-- mvp: real sign-in and server-side sessions instead of a trusted `customer_id`; hash PINs with argon2id; PostgreSQL instead of SQLite (rewrite migrations and sqlc queries); chat state in the database; authenticate `/mcp`; HTTPS host.
+- mvp: real sign-in and server-side sessions instead of a trusted `customer_id`; hash PINs with argon2id; PostgreSQL instead of SQLite (rewrite migrations and sqlc queries); chat state in a durable checkpointer (`langgraph-checkpoint-sqlite` or `-postgres` instead of `InMemorySaver`, one factory change); authenticate `/mcp`; HTTPS host.

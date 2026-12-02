@@ -7,7 +7,7 @@ The prototype mockups are deployed in: [MFS-Next](https://sayeed1999.github.io/m
 ## Run locally (prototype, no real money)
 - Copy `.env.example` to `.env`. Pick the AI provider with `LLM_PROVIDER`: `openrouter` (default, user decision; free model `google/gemma-4-31b-it:free`) or `anthropic`, and set its key (`OPENROUTER_API_KEY` or `ANTHROPIC_API_KEY`). No code change is needed to switch (T-17). Free OpenRouter models have tight rate limits and may log prompts.
 - `docker compose up --build` then open http://localhost:3000.
-- Services: `web` (3000) -> `assistant` (8000, FastAPI, AI engine, MCP client) -> `mfs` (internal, Go, SQLite ledger, MCP server).
+- Services: `web` (3000) -> `assistant` (8000, FastAPI, LangGraph AI workflow, MCP client) -> `mfs` (internal, Go, SQLite ledger, MCP server).
 - Design: `docs/architecture.md`, `contracts/api.md`, `contracts/ai.md`. Tasks: `docs/tasks.md`.
 
 ## How it works
@@ -16,41 +16,42 @@ The prototype mockups are deployed in: [MFS-Next](https://sayeed1999.github.io/m
 ```mermaid
 flowchart LR
     U([Customer]) --> W["web<br/>Next.js :3000"]
-    W -- "REST /v1" --> A["assistant<br/>FastAPI :8000<br/>AI engine + MCP client"]
+    W -- "REST /v1" --> A["assistant<br/>FastAPI :8000<br/>LangGraph workflow + MCP client"]
     A -- "tool calls" --> L[["LLM: Anthropic or OpenRouter<br/>(LLM_PROVIDER)<br/>interprets only"]]
     A -- "MCP /mcp<br/>(internal only)" --> M["mfs<br/>Go :8080<br/>MCP server"]
     M --> D[("SQLite ledger<br/>mfs-data volume")]
 ```
 - The browser only talks to `assistant`. `mfs` is not reachable from outside Docker.
 - The LLM **never** sees or calls MFS tools. It only picks from 8 safe chat tools. The assistant runs them and calls `mfs` itself.
-- Money lives only in `mfs` (integer poisha). Chat state lives in `assistant` memory and is lost on restart.
+- Money lives only in `mfs` (integer poisha). Chat state lives in the `assistant` LangGraph checkpointer (in memory) and is lost on restart.
 
 ### What happens to one chat message
+The assistant runs one LangGraph workflow per conversation. Its state is saved after every step, so a half-finished payment waits for the next message.
 ```mermaid
 flowchart TD
-    S([User message]) --> P{"Pre-router<br/>(no LLM)"}
-    P -- "awaiting PIN" --> PIN["Ask for PIN<br/>or cancel"]
+    S([User message]) --> I{"Paused at<br/>confirm or PIN?"}
+    I -- "yes: resume" --> W["Resume that step<br/>(yes / no / PIN / other text)"]
+    I -- "no" --> P{"Pre-router<br/>(no LLM)"}
     P -- "plain yes / no / pick" --> H
-    P -- "anything else" --> LLM["LLM picks tool(s)<br/>only tools allowed in this state"]
+    P -- "anything else" --> LLM["interpret: LLM picks tool(s)<br/>only tools allowed in this phase"]
+    W -- "other text" --> LLM
     LLM -- "no tool call" --> CL["Ask to rephrase"]
     LLM -- "tool call" --> G{"Guardrails<br/>allowed? valid args?"}
     G -- "not allowed<br/>e.g. delete_codebase" --> REJ["Reject + log name<br/>'I can't do that' + help"]
-    G -- "unsure" --> CL
-    G -- "ok" --> H["Run handler<br/>(may call mfs over MCP)"]
-    H --> F["Fill ALL slots found<br/>receiver / agent / phone / amount"]
-    F --> Q{"Anything still<br/>missing or invalid?"}
-    Q -- "yes" --> ASK["Ask only the FIRST<br/>missing one"]
-    Q -- "no" --> AA{"Auto-approve on<br/>and one-shot command?"}
-    AA -- "no" --> CONF["Show summary<br/>'Confirm?'"]
-    AA -- "yes" --> PINREQ["Show PIN pad"]
+    G -- "ok: becomes an intent" --> H["Graph nodes run it<br/>(may call mfs over MCP)"]
+    H --> F["Fill ALL slots found<br/>ask only the FIRST missing"]
+    F --> AA{"Auto-approve on<br/>and one-shot command?"}
+    AA -- "no" --> CONF["Summary + 'Confirm?'<br/>graph PAUSES (interrupt)"]
+    AA -- "yes" --> PINREQ["PIN pad<br/>graph PAUSES (interrupt)"]
     CONF -- "yes" --> PINREQ
-    PINREQ --> EX["PIN step (no LLM)<br/>mfs execute_transaction"]
+    PINREQ -- "PIN resumes" --> EX["execute node (no LLM)<br/>mfs execute_transaction"]
     EX --> R([Receipt + new balance])
 ```
 - **Clarify, never guess:** unsure or no tool call means "please rephrase". No action starts on a guess.
-- **Reject what isn't allowed:** only tools on the list for the current state can run. Anything else (delete code, drop DB, touch another account) is refused and logged.
+- **Reject what isn't allowed:** only tools on the list for the current phase can run. Anything else (delete code, drop DB, touch another account) is refused and logged.
 - **Many answers in one message:** "rafiq ahmed, 100tk" fills both receiver and amount, so the amount question is skipped.
-- **Bounded loop:** at most 5 LLM rounds and 8 tool calls per message.
+- **Bounded loop:** the LLM node makes at most 5 rounds and 8 tool calls per message. It only produces intents; graph nodes do the work.
+- **Two pauses (interrupts):** confirmation and PIN. The only node that moves money, `execute`, can be reached only by resuming the PIN pause.
 - **Replies are templates:** the LLM's own text is never shown to the user.
 
 ### Send money, step by step
@@ -79,15 +80,15 @@ sequenceDiagram
     A-->>W: summary card "Should I confirm?"
     U->>W: "confirm"
     W->>A: POST .../messages
-    Note over A: Pre-router catches "confirm"<br/>no LLM call
-    A-->>W: PIN pad (3 tries)
+    Note over A: Graph is paused at the confirm step.<br/>"confirm" resumes it, no LLM call
+    A-->>W: PIN pad (3 tries), graph pauses again
     U->>W: enters PIN
     W->>A: POST /v1/conversations/{id}/pin
-    Note over A,M: PIN never goes to the LLM or logs
-    A->>M: execute_transaction(pin, idempotency_key)
+    Note over A,M: PIN never goes to the LLM, logs or saved state
+    A->>M: resume graph, execute_transaction(pin, idempotency_key)
     M-->>A: receipt TX..., new balance
     A-->>W: processing steps + receipt
 ```
-- The LLM is used only to understand text. Confirm and PIN go straight from the assistant to `mfs`.
+- The LLM is used only to understand text. Confirm and PIN go straight through the paused graph to `mfs`.
 - `idempotency_key` means a retried request returns the same receipt. Money moves once.
 - A wrong PIN uses up one of 3 tries. At 0 the payment is cancelled.
