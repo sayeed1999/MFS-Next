@@ -1,4 +1,4 @@
-# PRD: bkash-ai
+# PRD: MFS-Next: Future of Mobile Transactons (Prototype)
 
 ## 1. Overview
 - Problem: Mobile money apps make people tap through many screens for simple tasks. This prototype shows a future where a customer just says what they want in a chat, and the app understands and does it safely.
