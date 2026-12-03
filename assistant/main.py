@@ -1,8 +1,10 @@
-"""assistant app: wiring, middleware, health. Feature routers are added by later tasks."""
+"""assistant app: wiring, middleware, health and the feature routers."""
 
 import sys
 import time
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from contextvars import ContextVar
 
 from fastapi import FastAPI, Request, Response
@@ -11,9 +13,12 @@ from mcp_client import MfsClient, MfsClientConfig
 from mcp_client.http import HttpMfsClient
 from pydantic import ValidationError
 
+from ai.graph.checkpoint import make_checkpointer
 from ai.llm import get_ai_client
 from ai.service import ChatEngine
 from config import Settings, get_settings
+from conversations.router import router as conversations_router
+from customers.router import router as customers_router
 from errors import install_error_handlers, unhandled_response
 from logger import get_logger, setup_logging
 
@@ -50,14 +55,22 @@ def build_mfs_client() -> MfsClient:
     return HttpMfsClient(config, get_logger("assistant.mfs"), current_request_id)
 
 
-app = FastAPI(title="MFS Next assistant", version="0.1.0")
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    # Built once at startup: the checkpointer (in-memory, contracts/ai.md) and the chat engine.
+    ai_log = get_logger("assistant.ai")
+    app.state.chat = ChatEngine(
+        settings.ai,
+        app.state.mfs,
+        get_ai_client(settings.ai, ai_log),
+        ai_log,
+        checkpointer=make_checkpointer(settings.ai),
+    )
+    yield
+
+
+app = FastAPI(title="MFS Next assistant", version="0.1.0", lifespan=lifespan)
 app.state.mfs = build_mfs_client()
-app.state.chat = ChatEngine(
-    settings.ai,
-    app.state.mfs,
-    get_ai_client(settings.ai, get_logger("assistant.ai")),
-    get_logger("assistant.ai"),
-)
 install_error_handlers(app)
 
 
@@ -101,3 +114,7 @@ app.add_middleware(
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+app.include_router(customers_router)
+app.include_router(conversations_router)

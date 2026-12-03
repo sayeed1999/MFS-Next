@@ -13,7 +13,9 @@ _common = SettingsConfigDict(env_file=".env", extra="ignore")
 class AppSettings(BaseSettings):
     model_config = _common
 
-    cors_origins: Annotated[list[str], NoDecode] = Field(default=["http://localhost:3000"])
+    cors_origins: Annotated[list[str], NoDecode] = Field(
+        default=["http://localhost:3000", "http://localhost:3001"]
+    )
     log_level: str = Field(default="info")
 
     @field_validator("cors_origins", mode="before")

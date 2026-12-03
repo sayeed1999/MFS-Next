@@ -42,3 +42,32 @@ func (q *Queries) ListAutoApproveSettings(ctx context.Context, accountID string)
 	}
 	return items, nil
 }
+
+const upsertAutoApproveSetting = `-- name: UpsertAutoApproveSetting :exec
+INSERT INTO auto_approve_settings (id, account_id, action, enabled, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT (account_id, action) DO UPDATE
+SET enabled = excluded.enabled,
+    updated_at = excluded.updated_at
+`
+
+type UpsertAutoApproveSettingParams struct {
+	ID        string
+	AccountID string
+	Action    string
+	Enabled   int64
+	CreatedAt string
+	UpdatedAt string
+}
+
+func (q *Queries) UpsertAutoApproveSetting(ctx context.Context, arg UpsertAutoApproveSettingParams) error {
+	_, err := q.db.ExecContext(ctx, upsertAutoApproveSetting,
+		arg.ID,
+		arg.AccountID,
+		arg.Action,
+		arg.Enabled,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+	)
+	return err
+}

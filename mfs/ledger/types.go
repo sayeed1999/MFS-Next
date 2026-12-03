@@ -9,6 +9,14 @@ const (
 	CodeValidation       = "VALIDATION_ERROR"
 	CodeCustomerNotFound = "CUSTOMER_NOT_FOUND"
 	CodeInternal         = "INTERNAL_ERROR"
+	CodeAmountOutOfRange = "AMOUNT_OUT_OF_RANGE"
+	CodePinIncorrect     = "PIN_INCORRECT"
+	CodeInsufficient     = "INSUFFICIENT_BALANCE"
+	CodeReceiverNotFound = "RECEIVER_NOT_FOUND"
+	CodeSelfTransfer     = "SELF_TRANSFER"
+	CodeAgentNotFound    = "AGENT_NOT_FOUND"
+	CodeNotAnAgent       = "NOT_AN_AGENT"
+	CodeInvalidPhone     = "INVALID_PHONE"
 )
 
 // Error is a contract error: code, human message, details.
@@ -103,4 +111,70 @@ type AutoApprove struct {
 // Settings is the contract Settings shape.
 type Settings struct {
 	AutoApprove AutoApprove `json:"auto_approve"`
+}
+
+// Quote is the quote data.
+type Quote struct {
+	FeePoisha          int64 `json:"fee_poisha"`
+	TotalPoisha        int64 `json:"total_poisha"`
+	BalancePoisha      int64 `json:"balance_poisha"`
+	BalanceAfterPoisha int64 `json:"balance_after_poisha"`
+	Sufficient         bool  `json:"sufficient"`
+}
+
+// ExecuteRequest is the execute_transaction args.
+type ExecuteRequest struct {
+	CustomerID         string
+	Action             string
+	AmountPoisha       int64
+	CounterpartyNumber string
+	Pin                string
+	IdempotencyKey     string
+	AutoApproved       bool
+}
+
+// Step statuses and labels (contracts/api.md, processing card).
+const (
+	StepDone   = "done"
+	StepFailed = "failed"
+
+	StepVerifyingPin = "Verifying PIN"
+	StepProcessing   = "Processing payment"
+	StepProcessed    = "Payment processed"
+)
+
+// Step is one processing step.
+type Step struct {
+	Label  string `json:"label"`
+	Status string `json:"status"`
+}
+
+// Counterparty is the receipt counterparty.
+type Counterparty struct {
+	Name     *string `json:"name"`
+	Number   string  `json:"number"`
+	Operator *string `json:"operator"`
+}
+
+// Receipt is the fields of the receipt card.
+type Receipt struct {
+	TransactionCode    string       `json:"transaction_code"`
+	Action             string       `json:"action"`
+	Counterparty       Counterparty `json:"counterparty"`
+	AmountPoisha       int64        `json:"amount_poisha"`
+	FeePoisha          int64        `json:"fee_poisha"`
+	BalanceAfterPoisha int64        `json:"balance_after_poisha"`
+	CreatedAt          string       `json:"created_at"`
+	AutoApproved       bool         `json:"auto_approved"`
+}
+
+// Execution is the execute_transaction data.
+type Execution struct {
+	Steps   []Step  `json:"steps"`
+	Receipt Receipt `json:"receipt"`
+}
+
+// ResetResult is the reset_demo data.
+type ResetResult struct {
+	Status string `json:"status"`
 }

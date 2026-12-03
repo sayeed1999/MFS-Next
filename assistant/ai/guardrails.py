@@ -1,5 +1,5 @@
-"""Guardrails G1 (allow-list + state), G2 (arguments), G6 (limits). G5: the model never names
-a customer; handlers read customer_id from the conversation only."""
+"""Guardrails G1 (allow-list + phase), G2 (arguments), G6 (limits). G5: the model never names
+a customer; nodes read customer_id from graph state only."""
 
 import logging
 from dataclasses import dataclass
@@ -24,9 +24,9 @@ class Accepted:
 
 
 def check_call(
-    name: str, arguments: dict[str, Any], state: str, log: logging.Logger
+    name: str, arguments: dict[str, Any], phase: str, log: logging.Logger
 ) -> Accepted | Rejected:
-    if name not in TOOL_MODELS or name not in allowed_tools(state):
+    if name not in TOOL_MODELS or name not in allowed_tools(phase):
         # Tool name only (never arguments); cut so a hostile name cannot flood the log.
         log.warning(f"TOOL_NOT_ALLOWED {name[:64]}")
         return Rejected("TOOL_NOT_ALLOWED")

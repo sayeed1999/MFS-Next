@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -19,6 +20,13 @@ import (
 // newTestServer opens a fresh SQLite file, applies migrations, seeds demo data, and serves the app.
 func newTestServer(t *testing.T) *httptest.Server {
 	t.Helper()
+	srv, _ := newTestEnv(t, io.Discard)
+	return srv
+}
+
+// newTestEnv is newTestServer that also returns the database and writes logs to logOut.
+func newTestEnv(t *testing.T, logOut io.Writer) (*httptest.Server, *sql.DB) {
+	t.Helper()
 	ctx := context.Background()
 	db, err := openDB(ctx, "file:"+filepath.Join(t.TempDir(), "mfs.db"))
 	if err != nil {
@@ -31,10 +39,10 @@ func newTestServer(t *testing.T) *httptest.Server {
 	if err := seed.SeedIfEmpty(ctx, db, seed.ModeDemo); err != nil {
 		t.Fatal(err)
 	}
-	log := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	log := slog.New(slog.NewJSONHandler(logOut, nil))
 	srv := httptest.NewServer(newServer(db, log))
 	t.Cleanup(srv.Close)
-	return srv
+	return srv, db
 }
 
 func connect(t *testing.T, srv *httptest.Server) *mcp.ClientSession {
@@ -111,7 +119,7 @@ func TestUnknownRouteUsesErrorFormat(t *testing.T) {
 	}
 }
 
-func TestListsExactlyFiveTools(t *testing.T) {
+func TestListsExactlyNineTools(t *testing.T) {
 	cs := connect(t, newTestServer(t))
 	res, err := cs.ListTools(context.Background(), nil)
 	if err != nil {
@@ -122,7 +130,10 @@ func TestListsExactlyFiveTools(t *testing.T) {
 		names = append(names, tool.Name)
 	}
 	sort.Strings(names)
-	want := []string{"find_accounts", "get_customer", "get_settings", "get_transactions", "list_accounts"}
+	want := []string{
+		"execute_transaction", "find_accounts", "get_customer", "get_settings", "get_transactions",
+		"list_accounts", "quote", "reset_demo", "set_auto_approve",
+	}
 	if len(names) != len(want) {
 		t.Fatalf("tools = %v", names)
 	}
@@ -300,7 +311,7 @@ func TestGetCustomerAndSettings(t *testing.T) {
 
 func TestUnregisteredToolIsMCPError(t *testing.T) {
 	cs := connect(t, newTestServer(t))
-	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "execute_transaction", Arguments: map[string]any{}})
+	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "transfer_all", Arguments: map[string]any{}})
 	if err == nil {
 		t.Fatalf("want MCP error, got result %+v", res)
 	}

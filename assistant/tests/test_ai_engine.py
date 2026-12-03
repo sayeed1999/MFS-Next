@@ -1,5 +1,7 @@
-"""T-04 acceptance, with FakeLLMClient and FakeMfsClient. No provider is called."""
+"""T-04 acceptance, run through the T-18 graph (ChatEngine), with FakeLLMClient and
+FakeMfsClient. No provider is called."""
 
+import json
 import logging
 from typing import Any
 
@@ -67,7 +69,10 @@ async def test_disallowed_tool_rejected(name: str, caplog: pytest.LogCaptureFixt
     assert card(reply)["type"] == "help"
     assert f"TOOL_NOT_ALLOWED {name}" in caplog.text
     assert mfs.calls == ["get_customer", "get_customer"]  # start + balance only
-    assert len(model.requests) == 1
+    # The rejection is fed back once (contract Interpret node); the model then stops.
+    assert len(model.requests) == 2
+    fed_back = model.requests[1]["messages"][-1].tool_results[0].content
+    assert json.loads(fed_back) == {"ok": False, "status": "rejected", "error": "TOOL_NOT_ALLOWED"}
 
 
 async def test_tool_wrong_for_state_rejected() -> None:
@@ -108,7 +113,8 @@ async def test_invalid_arguments_twice_clarifies() -> None:
 
 
 async def test_round_limit_five() -> None:
-    step = turn(("start_action", {"action": "send_money", "phrasing": "request"}))
+    # A call that is never accepted keeps the loop going; it stops at 5 rounds.
+    step = turn(("delete_codebase", {}))
     eng, model, _ = engine([step] * 7)
     reply = await say(eng)
     assert len(model.requests) == 5
@@ -164,9 +170,11 @@ async def test_provider_error_state_unchanged(exc: ChatError, code: str, status:
     with pytest.raises(ChatError) as err:
         await eng.handle_message(cid, "hi")
     assert (err.value.status, err.value.code) == (status, code)
-    stored = eng._store.get(cid)
-    assert stored is not None and stored.turns == [] and stored.state == "idle"
-    await eng.handle_message(cid, "hi")  # works after the failure
+    stored = (await eng._graph.aget_state({"configurable": {"thread_id": cid}})).values
+    assert stored["history"] == [] and stored["phase"] == "idle"
+    assert (await eng._graph.aget_state({"configurable": {"thread_id": cid}})).next == ()
+    reply = await eng.handle_message(cid, "hi")  # works after the failure, as a fresh run
+    assert card(reply)["type"] == "help"
 
 
 async def test_no_user_text_in_logs(caplog: pytest.LogCaptureFixture) -> None:

@@ -13,7 +13,9 @@ PROVIDERS: dict[str, type[AnthropicClient] | type[OpenRouterClient]] = {
 }
 DEFAULT_MODELS: dict[str, str] = {
     "anthropic": "claude-haiku-4-5",
-    "openrouter": "google/gemma-4-31b-it:free",  # free, tool calling (user, 2026-12-02)
+    # OpenRouter Free Models Router: picks an available free, tool-capable model per request
+    # (user decision 2026-12-03).
+    "openrouter": "openrouter/free",
 }
 
 

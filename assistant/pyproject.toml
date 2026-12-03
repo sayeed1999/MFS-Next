@@ -12,6 +12,7 @@ dependencies = [
     "openai==3.62.2",
     "uuid-utils>=0.11",
     "mfs-mcp-client",
+    "langgraph==1.2.25",
 ]
 
 [dependency-groups]

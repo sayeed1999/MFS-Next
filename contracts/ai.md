@@ -1,6 +1,7 @@
 # AI Contract
 - Provider: switchable by env, no code change: `LLM_PROVIDER=openrouter` (default, user decision 2026-12-02) or `anthropic`. See Provider abstraction.
-- Model: env `LLM_MODEL`; empty means the provider default (`openrouter`: `google/gemma-4-31b-it:free`, free, user decision 2026-12-02; `anthropic`: `claude-haiku-4-5`). Temperature 0, max_tokens 512. The model must support tool calling.
+- Model: env `LLM_MODEL`; empty means the provider default (`openrouter`: `openrouter/free`, the OpenRouter Free Models Router, user decision 2026-12-03, code default after T-20; `anthropic`: `claude-haiku-4-5`). Temperature 0, max_tokens 512. The model must support tool calling.
+- Changed: 2026-12-03 user decision (final; supersedes the same-day Nemotron note): OpenRouter model `openrouter/free` (was `google/gemma-4-31b-it:free`, rate-limited upstream (429) on tool calls). The router picks an available free, tool-capable model per request. Trade-off: tool-calling quality varies per call (live smoke: one clear send request got no tool call). Principle 2 and the deterministic confirmation and PIN steps keep this safe; the Interpret node retries round 1 once when it gets no tool call. Tested pinned alternative: `nvidia/nemotron-3-ultra-550b-a55b:free` via `LLM_MODEL`. Code default changed by T-20.
 - Changed: 2026-12-02 vendor-neutral provider layer (user request). Was Anthropic only, env `AI_MODEL`. Built by T-17.
 - Runtime: langgraph (plain, no LangChain) - user decision 2026-12-02. R-IDs and signals: workflow with branching, switching and loops (R-03, R-04, R-06, R-07, R-08); human decision that resumes the run at the same point, confirmation and PIN (R-05); state kept between messages (R-03, R-05); execution that must not be redone on retry (R-05, R-10). One graph (below). The LLM is used in one node only.
 - Changed: 2026-12-02 runtime `direct` -> `langgraph` (user decision). The bounded tool loop stays as the `interpret` node; the flow engine becomes graph nodes. Built by T-18, T-09, T-10.
@@ -20,7 +21,7 @@
 ## Capability map
 - R-03: tool-call (start_action, show_help, ask_clarification, cancel_action, answer_yes_no for switching)
 - R-04: tool-call (start_action and update_details slot filling, validation via MFS find_accounts and quote)
-- R-05: tool-call (answer_yes_no confirm) + deterministic PIN step (no LLM)
+- R-05: deterministic confirm words and chips (Pre-router) + tool-call (answer_yes_no: no cancels, yes only re-prompts) + deterministic PIN step (no LLM). Changed: 2026-12-03 H-001.
 - R-06, R-07, R-08: tool-call (start_action, update_details) + MFS execute_transaction after the PIN
 - R-09: tool-call (show_balance, show_transactions)
 - R-10: tool-call (start_action `phrasing`) + MFS get_settings
@@ -108,10 +109,10 @@
   - `help`, `clarify`: `show_help`, `ask_clarification`, and the unclear reply (R-03) (T-18)
   - `start_or_switch`: `start_action`; an active action -> hold it in `held_action`, phase `awaiting_switch`; creates `action_id`, `phrasing`, `one_shot` (R-03, R-04) (T-09)
   - `fill_slots`: merge every slot passed, validate in slot order with MFS `find_accounts` and `quote`, ask the first missing or invalid one, matches -> `awaiting_choice`, streak 3 -> `cancel` (R-04, R-06, R-07, R-08) (T-09)
-  - `apply_yes_no`: yes/no for `awaiting_switch` (R-03) (T-09)
+  - `apply_yes_no`: yes/no for `awaiting_switch` (R-03) (T-09); a model yes/no in `awaiting_confirmation` per Confirmation consent below (R-05) (T-19)
   - `cancel`: `cancel_action` and every cancelled reason; clears slots and queue (R-03, R-05) (T-09)
   - `decide_confirm`: all slots valid -> `auto_approve` per the Auto-approve rule (MFS `get_settings`) -> `prepare_pin`, else `await_confirmation` (R-05, R-10) (T-09 confirmation only, T-10 auto-approve)
-  - `await_confirmation`: builds the `summary` card, then `interrupt()`; resume `{kind:"text", text}`: yes -> `prepare_pin`; no -> `cancel`; other text -> `interpret` (update_details, switch, balance, cancel allowed) (R-05) (T-09)
+  - `await_confirmation`: builds the `summary` card, then `interrupt()`; resume `{kind:"text", text}`: confirm words -> `prepare_pin`; no words -> `cancel`; "change amount" -> `fill_slots` with the amount cleared (T-19); other text -> `interpret` (update_details, switch, balance, cancel allowed) (R-05) (T-09)
   - `prepare_pin`: sets `tries_left` 3, phase `awaiting_pin`, emits the `pin_request` card (R-05) (T-09)
   - `await_pin`: `interrupt()`; resume `{kind:"pin", ticket}` -> `execute`; `{kind:"text", text}`: cancel/stop -> `cancel`, else the nag reply and back to `await_pin`. Only `submit_pin` may send kind `pin` (R-05) (T-18 skeleton, T-10 behaviour)
   - `execute`: takes the PIN out of `PinVault` (single use, deleted in `finally`), calls MFS `execute_transaction` with `idempotency_key` = `action_id` and `auto_approved`. Registered with no retry policy (R-05, R-06, R-07, R-08, R-10) (T-10)
@@ -122,9 +123,10 @@
   - START -> `ingest` -> `pre_route`
   - `pre_route` -> `interpret` | `apply_yes_no` (awaiting_switch yes/no) | `fill_slots` (awaiting_choice pick) | `reply` (nothing to do). Confirmation and PIN text never come through here: those threads are interrupted and are resumed inside their own node.
   - `interpret` -> `dispatch`; `dispatch` -> `start_or_switch` | `fill_slots` (update_details) | `apply_yes_no` | `cancel` | `read_only` | `help` | `clarify` | `reply`; after each handler -> `dispatch` while `intents` is not empty, else `next_queued`, else `reply`
-  - `start_or_switch` -> `fill_slots` | `reply` (switch question); `apply_yes_no` -> `start_or_switch` | `cancel` | `reply`
+  - `start_or_switch` -> `fill_slots` | `reply` (switch question); `apply_yes_no` -> `start_or_switch` | `cancel` | `reply` | `await_confirmation` (model yes in awaiting_confirmation: re-prompt only, never `prepare_pin`)
   - `fill_slots` -> `decide_confirm` (all valid) | `cancel` (streak 3) | `dispatch` (ask question, or pick) 
-  - `decide_confirm` -> `await_confirmation` | `prepare_pin`; `await_confirmation` -> `prepare_pin` | `cancel` | `interpret` | `await_confirmation` (re-summary after update_details)
+  - `decide_confirm` -> `await_confirmation` | `prepare_pin`; `await_confirmation` -> `prepare_pin` (confirm words only) | `cancel` | `fill_slots` (change amount) | `interpret` | `await_confirmation` (re-summary after update_details)
+  - Changed: 2026-12-03 H-001: `prepare_pin` is reached only from `decide_confirm` (auto-approve) or from a deterministic confirm word inside `await_confirmation`. No edge `apply_yes_no -> prepare_pin`: no model output moves the flow to the PIN step. Added `apply_yes_no -> await_confirmation` and `await_confirmation -> fill_slots`. Built by T-19.
   - `prepare_pin` -> `await_pin` -> `execute` | `cancel` | `await_pin`; `execute` -> `finish` -> `await_pin` | `cancel` | `next_queued`; `cancel` -> `next_queued`
 - Interrupts: two. `await_confirmation` (payload: `{kind: "confirmation", action_id}`) and `await_pin` (payload: `{kind: "pin", action_id, tries_left}`). Slot questions, choices and the switch question end the run (state is saved) instead of interrupting, because any free text is valid input there. `execute` has no inbound edge except from `await_pin`, so no model output and no text message can move money.
 - Resume paths: `POST /v1/conversations/{id}/messages` while interrupted -> `Command(resume={"kind":"text",...})`; `POST /v1/conversations/{id}/pin` -> `Command(resume={"kind":"pin","ticket"})`. No new HTTP endpoint: the conversation endpoints already cover start, human decision and answer; no story needs a read-state endpoint.
@@ -133,16 +135,21 @@
 - Recursion limit: 25 supersteps per run (chained actions and retries fit; a loop bug fails fast).
 
 ## Pre-router (`pre_route`, no LLM)
-- awaiting_switch: text equal (case-insensitive, trimmed) to "confirm", "yes", "ok" -> `apply_yes_no` yes; "cancel", "no", "stop" -> no.
+- Normalise before matching: lowercase, trim, remove `.`, `,`, `!`, collapse spaces. Match the whole text against the lists, never a substring.
+- Confirm words: "confirm", "yes", "ok", "okay", "y", "yes please", "sure", "go ahead", "sure go ahead", "yes go ahead", "proceed", "do it", "confirm payment".
+- No words: "cancel", "no", "stop", "n", "nope", "no thanks", "dont".
+- awaiting_switch: confirm words -> `apply_yes_no` yes; no words -> no.
 - awaiting_choice: an 11-digit number, or a listed match's exact full name -> `fill_slots` with that pick.
-- awaiting_confirmation (inside `await_confirmation`): same yes/no words -> `prepare_pin` or `cancel`.
+- awaiting_confirmation (inside `await_confirmation`): confirm words -> `prepare_pin`; no words -> `cancel`; "change amount" (the chip text) -> `fill_slots` with the amount cleared. No LLM call on any of these.
+- Changed: 2026-12-03 H-001: one shared word list with normalisation (was "confirm", "yes", "ok" / "cancel", "no", "stop", exact), so common plain answers such as "sure, go ahead" confirm without an LLM call; "change amount" handled here. Built by T-19.
 - awaiting_pin (inside `await_pin`): "cancel" or "stop" -> cancel (reason user); anything else -> "Please enter your PIN in the PIN pad, or say cancel."
 - Anything else -> `interpret`.
 
 ## Interpret node (`interpret`, the bounded tool loop)
 1. Build the call: system prompt, state block (action, filled slots, pending question, allowed tools), last 6 turns, the new message. Offer only the tools allowed in the phase. Round 1 uses `tool_choice="required"`; later rounds `"auto"` (neutral values; each adapter maps them).
 2. Run each tool call through the Guardrails. An accepted call is stored as an intent and fed back `{ "ok": true, "status": "accepted", "error": null }`; a rejected one `{ "ok": false, "status": "rejected", "error": "<CODE>" }`. No MFS data goes to the model.
-3. Stop when the model returns no tool call, when at least one intent is accepted and no call was invalid, or at 5 rounds. Zero intents after a call-less answer -> intent `ask_clarification(reason="unclear")`. Intents run in call order (several actions in one message queue per Flow rules).
+3. Stop when the model returns no tool call, when at least one intent is accepted and no call was invalid, or at 5 rounds. Exception: if round 1 returns no tool call at all, send the same round-1 request once more (same messages, tools and `tool_choice="required"`, no added text); it counts as a round. Zero intents after a call-less answer -> intent `ask_clarification(reason="unclear")`. Intents run in call order (several actions in one message queue per Flow rules).
+   - Changed: 2026-12-03 one round-1 retry on a call-less answer (T-20). Reason: with `openrouter/free` the routed model sometimes ignores `required`. The retry adds no tool, no guess, and no prompt text; Principle 2 still applies after it. Provider errors are not retried here (the SDK `max_retries` covers them).
 
 ## Guardrails (`ai/guardrails.py`)
 - G1 Allow-list: the name must be one of the 8 tools AND allowed in the current state (table below). Otherwise: not run; result `{ "ok": false, "error": "TOOL_NOT_ALLOWED" }`; warn log with the tool name only. If a turn ends with only rejected calls, reply: "I can't do that. I can check your balance, send money, cash out, or recharge a phone." with a `help` card.
@@ -169,7 +176,10 @@
 - Phone (R-08): `use_own_number` true -> the customer's number, never asked. Otherwise `find_accounts`; `operator` null or invalid -> "That number is not valid." The operator is shown with the number.
 - Amount (R-04): not a whole number -> "Whole taka only." `quote` AMOUNT_OUT_OF_RANGE -> say why and show min and max. `sufficient` false -> "Your balance is too low" with balance, ask for a smaller amount or cancel.
 - Invalid streak: 3 invalid details in a row in one action -> `cancelled` (reason invalid_details).
-- Confirmation (R-05): `summary` card + "Should I confirm the payment?", chips Confirm, Change amount, Cancel. yes -> `pin_request` (tries 3), state awaiting_pin. no -> `cancelled` (reason user). `update_details` -> re-validate and show a new summary.
+- Confirmation (R-05): `summary` card + "Should I confirm the payment?", chips Confirm, Change amount, Cancel. A confirm word (Pre-router) or the Confirm chip -> `pin_request` (tries 3), state awaiting_pin. A no word or `cancel_action` -> `cancelled` (reason user). `update_details` -> re-validate and show a new summary.
+- Confirmation consent (R-05, H-001): only a deterministic confirm word or the Confirm chip is consent to pay. A model `answer_yes_no(yes)` in awaiting_confirmation is not consent: no new summary, reply "To confirm the payment, tap Confirm or type \"confirm\"." with chips Confirm, Change amount, Cancel, and wait again (`await_confirmation`). A model `answer_yes_no(no)` -> `cancelled` (reason user) (stopping is always safe).
+- Change amount (R-04, R-05): the chip text "Change amount" in awaiting_confirmation -> clear `slots.amount` only (receiver, agent or phone kept), set `one_shot` false (so auto-approve never applies to the changed action), phase collecting, ask "How much?" with the action's amount chips. No LLM call. The next amount goes through `fill_slots` validation and a new summary.
+- Changed: 2026-12-03 H-001: the two rules above added (safest for money movement: the LLM can never move the flow to the PIN step; a model yes costs one extra tap instead). Built by T-19.
 - Auto-approve (R-10): skip confirmation only if all hold: `phrasing` is "command"; every slot came in the message that started the action; every slot valid on the first try with one match; `get_settings` has the action on. Then `summary` with `confirm_skipped` true + "Auto-approve is on for <action>, so I skipped the confirm step. Your PIN is still needed." + `pin_request`. The receipt sets `auto_approved` true.
 - Switching (R-03): `start_action` while an action is active -> "You're in the middle of <current>. Drop it and start <new>?" state awaiting_switch, the new action and its slots held. yes -> `cancelled` (reason switched), start the new one. no -> repeat the pending question.
 - Several actions in one message (R-03): `start_action` calls are queued in call order; reply starts "I'll do these one at a time: 1. ..., 2. ...". When an action ends (receipt, cancel, or a read-only answer) the next one starts in the same reply.
@@ -240,7 +250,8 @@ Schemas live in `assistant/ai/tools.py`. Each tool becomes an intent in the `int
 
 ### Tool: answer_yes_no
 - R-IDs: R-03, R-05
-- Execution: node `apply_yes_no` (awaiting_switch) or inside `await_confirmation`
+- Execution: node `apply_yes_no`. awaiting_switch: yes or no as Flow rules Switching. awaiting_confirmation: no -> `cancel`; yes -> the consent re-prompt (Flow rules, Confirmation consent), never `prepare_pin`. The confirm words themselves are handled inside `await_confirmation` without this tool.
+- Changed: 2026-12-03 H-001: a model yes in awaiting_confirmation re-prompts for the Confirm chip or word instead of re-running slot filling and re-showing the summary. Was "inside `await_confirmation`". Built by T-19.
 - Description: The customer's yes or no to the pending question (confirm the payment, or drop the current action).
 - Parameters: answer: string, required, `yes | no`
 - Returns: { "ok": true, "status": "accepted" } (rejected: see Interpret node)

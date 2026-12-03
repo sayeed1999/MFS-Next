@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM python:3.12-slim AS build
+FROM docker.io/library/python:3.12-slim AS build
 COPY --from=ghcr.io/astral-sh/uv:0.8 /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
 WORKDIR /app
@@ -9,7 +9,7 @@ RUN uv sync --frozen --no-dev --no-install-workspace
 COPY . .
 RUN uv sync --frozen --no-dev
 
-FROM python:3.12-slim
+FROM docker.io/library/python:3.12-slim
 RUN groupadd -r -g 10001 app && useradd -r -u 10001 -g app -m app
 WORKDIR /app
 COPY --from=build --chown=app:app /app /app

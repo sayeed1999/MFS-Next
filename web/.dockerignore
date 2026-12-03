@@ -9,3 +9,5 @@ node_modules
 tests
 Dockerfile
 .dockerignore
+.venv
+__pycache__

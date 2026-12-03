@@ -10,6 +10,53 @@ import (
 	"database/sql"
 )
 
+const addToBalance = `-- name: AddToBalance :exec
+UPDATE accounts
+SET balance_poisha = balance_poisha + ?1,
+    updated_at = ?2
+WHERE id = ?3
+`
+
+type AddToBalanceParams struct {
+	DeltaPoisha int64
+	UpdatedAt   string
+	ID          string
+}
+
+func (q *Queries) AddToBalance(ctx context.Context, arg AddToBalanceParams) error {
+	_, err := q.db.ExecContext(ctx, addToBalance, arg.DeltaPoisha, arg.UpdatedAt, arg.ID)
+	return err
+}
+
+const getAccount = `-- name: GetAccount :one
+SELECT id, type, name, number, balance_poisha, demo_pin
+FROM accounts
+WHERE id = ?
+`
+
+type GetAccountRow struct {
+	ID            string
+	Type          string
+	Name          string
+	Number        string
+	BalancePoisha int64
+	DemoPin       sql.NullString
+}
+
+func (q *Queries) GetAccount(ctx context.Context, id string) (GetAccountRow, error) {
+	row := q.db.QueryRowContext(ctx, getAccount, id)
+	var i GetAccountRow
+	err := row.Scan(
+		&i.ID,
+		&i.Type,
+		&i.Name,
+		&i.Number,
+		&i.BalancePoisha,
+		&i.DemoPin,
+	)
+	return i, err
+}
+
 const getAccountByNumber = `-- name: GetAccountByNumber :one
 SELECT id, type, name, number
 FROM accounts

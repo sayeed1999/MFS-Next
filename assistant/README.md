@@ -12,7 +12,7 @@ Tests: `uv run pytest`. The live MCP test runs only with `MFS_TEST_URL` set to a
 ## Environment (`config.py` is the only reader; template in `.env.example`)
 - `MFS_MCP_URL` (required), `MFS_TIMEOUT_SECONDS` (default 5), `CORS_ORIGINS`, `LOG_LEVEL`.
 - `LLM_PROVIDER`: `openrouter` (default, user decision 2026-12-02) or `anthropic`; trimmed and lower-cased. Any other value stops the service at startup with a config error naming the allowed values. Switching provider is an env change and a restart, no code change.
-- `LLM_MODEL`: empty = provider default (`openrouter`: `google/gemma-4-31b-it:free`, a free model; `anthropic`: `claude-haiku-4-5`). The model must support tool calling. Free OpenRouter models need `tools` support, have tight rate limits, and may log prompts.
+- `LLM_MODEL`: empty = provider default (`openrouter`: `openrouter/free`, the OpenRouter Free Models Router, which picks a free tool-capable model per request; `anthropic`: `claude-haiku-4-5`). The model must support tool calling. Free OpenRouter models need `tools` support, have tight rate limits, and may log prompts.
 - Live smoke test (opt-in, needs network and the key; never part of `uv run pytest`): `uv run --env-file ../.env python -m scripts.llm_smoke` (prints PASS/FAIL, provider, model, tool calls, usage; never the key).
 - `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`: only the key of the selected provider is used. Empty: the service starts and `/health` is 200, but chat answers 502 `AI_PROVIDER_ERROR` ("assistant unavailable").
 - `OPENROUTER_BASE_URL` (default `https://openrouter.ai/api/v1`), `LLM_TIMEOUT_SECONDS` (default 20, 503 `AI_PROVIDER_TIMEOUT`), `LLM_MAX_RETRIES` (default 2, SDK retries only).

@@ -171,7 +171,7 @@ def test_factory_selects_adapter_and_default_model() -> None:
     assert isinstance(a, AnthropicClient) and a.model == "claude-haiku-4-5"
     assert a.provider == "anthropic"
     o = get_ai_client(settings("openrouter"), LOG)
-    assert isinstance(o, OpenRouterClient) and o.model == "google/gemma-4-31b-it:free"
+    assert isinstance(o, OpenRouterClient) and o.model == "openrouter/free"
     assert o.provider == "openrouter"
     assert str(o._client.base_url).rstrip("/") == "https://openrouter.ai/api/v1"
     headers = {h.lower() for h in o._client.default_headers}
@@ -242,8 +242,9 @@ def test_missing_key_app_still_starts(provider: str, tmp_path: Path) -> None:
     code = (
         "from fastapi.testclient import TestClient\n"
         "import main\n"
-        "assert main.app.state.chat._model.provider == " + repr(provider) + "\n"
-        "assert TestClient(main.app).get('/health').status_code == 200\n"
+        "with TestClient(main.app) as client:\n"  # runs the lifespan: ChatEngine is built there
+        "    assert main.app.state.chat._model.provider == " + repr(provider) + "\n"
+        "    assert client.get('/health').status_code == 200\n"
         "print('HEALTH_OK')\n"
     )
     proc = _run_main(tmp_path, {"LLM_PROVIDER": provider}, code)
@@ -480,8 +481,8 @@ async def test_sdk_errors_map_to_contract(
             with pytest.raises(ChatError) as err:
                 await eng.handle_message(cid, "hi")
             assert (err.value.status, err.value.code) == want
-            stored = eng._store.get(cid)
-            assert stored is not None and stored.turns == [] and stored.state == "idle"
+            stored = (await eng._graph.aget_state({"configurable": {"thread_id": cid}})).values
+            assert stored["history"] == [] and stored["phase"] == "idle"
     assert "boom" not in caplog.text  # exception type only
     assert {r.fields["exc_type"] for r in caplog.records} == {
         type(timeout).__name__,
@@ -498,7 +499,8 @@ SCRIPT = [
     resp(("show_transactions", {"limit": "many"})),  # INVALID_ARGUMENTS fed back
     resp(("show_balance", {})),
     resp(("show_help", {"reason": "greeting"})),
-    resp(("delete_codebase", {})),
+    resp(("delete_codebase", {})),  # TOOL_NOT_ALLOWED fed back
+    resp(),  # no call: the turn ends with only the rejected call
 ]
 
 
@@ -528,7 +530,7 @@ async def test_switching_provider_needs_no_code_change(
     assert via_provider == via_fake
     assert [r["messages"][0]["card"]["type"] for r in via_provider] == ["balance", "help", "help"]
     assert via_provider[2]["messages"][0]["text"].startswith("I can't do that.")
-    assert len(stub.calls) == 4 and all(c["model"] == client.model for c in stub.calls)
+    assert len(stub.calls) == 5 and all(c["model"] == client.model for c in stub.calls)
     assert all(c["max_tokens"] == 512 and c["temperature"] == 0 for c in stub.calls)
     first, second = stub.calls[0], stub.calls[1]
     if provider == "anthropic":
@@ -563,7 +565,7 @@ def test_import_boundary() -> None:
         if path != openai_file:
             assert not imports_openai.search(text), path
         if llm_dir not in path.parents:
-            # Whole words: the neutral field `Message.tool_results` is allowed (spec, ai/loop.py).
+            # Whole words: the neutral field `Message.tool_results` is allowed (spec, ai/graph/nodes_input.py).
             for word in ("tool_use", "tool_result", "input_schema"):
                 assert not re.search(rf"\b{word}\b", text), (path, word)
 
@@ -590,7 +592,7 @@ async def test_call_logs_usage_only(
         conv = await eng.start_conversation(CUSTOMER)
         await eng.handle_message(conv["conversation_id"], user_text)
     calls = [r for r in caplog.records if r.getMessage() == "llm_call"]
-    assert len(calls) == 2
+    assert len(calls) == 1  # the accepted start_action ends the interpret loop (T-18)
     fields = calls[0].fields
     assert fields["provider"] == provider and fields["model"] == client.model
     assert (fields["input_tokens"], fields["output_tokens"]) == (123, 45)
@@ -608,4 +610,4 @@ def test_default_provider_is_openrouter(monkeypatch: pytest.MonkeyPatch) -> None
     s = AISettings(_env_file=None)
     assert s.llm_provider == "openrouter"
     client = get_ai_client(s, LOG)
-    assert isinstance(client, OpenRouterClient) and client.model == "google/gemma-4-31b-it:free"
+    assert isinstance(client, OpenRouterClient) and client.model == "openrouter/free"

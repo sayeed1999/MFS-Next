@@ -23,6 +23,11 @@ func newLedgerTools(svc *ledger.Service) *ledgerTools {
 		"find_accounts":    t.findAccounts,
 		"get_transactions": t.getTransactions,
 		"get_settings":     t.getSettings,
+
+		"quote":               t.quote,
+		"execute_transaction": t.executeTransaction,
+		"set_auto_approve":    t.setAutoApprove,
+		"reset_demo":          t.resetDemo,
 	}
 	return t
 }
@@ -54,6 +59,28 @@ type findArgs struct {
 type transactionsArgs struct {
 	CustomerID *string `json:"customer_id"`
 	Limit      *int    `json:"limit"`
+}
+
+type quoteArgs struct {
+	CustomerID   *string `json:"customer_id"`
+	Action       *string `json:"action"`
+	AmountPoisha *int64  `json:"amount_poisha"`
+}
+
+type executeArgs struct {
+	CustomerID         *string `json:"customer_id"`
+	Action             *string `json:"action"`
+	AmountPoisha       *int64  `json:"amount_poisha"`
+	CounterpartyNumber *string `json:"counterparty_number"`
+	Pin                *string `json:"pin"`
+	IdempotencyKey     *string `json:"idempotency_key"`
+	AutoApproved       *bool   `json:"auto_approved"`
+}
+
+type autoApproveArgs struct {
+	CustomerID *string `json:"customer_id"`
+	Action     *string `json:"action"`
+	Enabled    *bool   `json:"enabled"`
 }
 
 func (t *ledgerTools) listAccounts(ctx context.Context, raw json.RawMessage) mcpserver.Result {
@@ -106,6 +133,56 @@ func (t *ledgerTools) getSettings(ctx context.Context, raw json.RawMessage) mcps
 		return invalid("customer_id is required.")
 	}
 	return respond(t.svc.GetSettings(ctx, *a.CustomerID))
+}
+
+func (t *ledgerTools) quote(ctx context.Context, raw json.RawMessage) mcpserver.Result {
+	var a quoteArgs
+	if r, ok := decode(raw, &a); !ok {
+		return r
+	}
+	if a.CustomerID == nil || a.Action == nil || a.AmountPoisha == nil {
+		return invalid("customer_id, action and amount_poisha are required.")
+	}
+	return respond(t.svc.Quote(ctx, *a.CustomerID, *a.Action, *a.AmountPoisha))
+}
+
+func (t *ledgerTools) executeTransaction(ctx context.Context, raw json.RawMessage) mcpserver.Result {
+	var a executeArgs
+	if r, ok := decode(raw, &a); !ok {
+		return r
+	}
+	if a.CustomerID == nil || a.Action == nil || a.AmountPoisha == nil || a.CounterpartyNumber == nil ||
+		a.Pin == nil || a.IdempotencyKey == nil || a.AutoApproved == nil {
+		return invalid("customer_id, action, amount_poisha, counterparty_number, pin, idempotency_key and auto_approved are required.")
+	}
+	return respond(t.svc.Execute(ctx, ledger.ExecuteRequest{
+		CustomerID:         *a.CustomerID,
+		Action:             *a.Action,
+		AmountPoisha:       *a.AmountPoisha,
+		CounterpartyNumber: *a.CounterpartyNumber,
+		Pin:                *a.Pin,
+		IdempotencyKey:     *a.IdempotencyKey,
+		AutoApproved:       *a.AutoApproved,
+	}))
+}
+
+func (t *ledgerTools) setAutoApprove(ctx context.Context, raw json.RawMessage) mcpserver.Result {
+	var a autoApproveArgs
+	if r, ok := decode(raw, &a); !ok {
+		return r
+	}
+	if a.CustomerID == nil || a.Action == nil || a.Enabled == nil {
+		return invalid("customer_id, action and enabled are required.")
+	}
+	return respond(t.svc.SetAutoApprove(ctx, *a.CustomerID, *a.Action, *a.Enabled))
+}
+
+func (t *ledgerTools) resetDemo(ctx context.Context, raw json.RawMessage) mcpserver.Result {
+	var a struct{}
+	if r, ok := decode(raw, &a); !ok {
+		return r
+	}
+	return respond(t.svc.Reset(ctx))
 }
 
 // decode parses args strictly: unknown fields or wrong types are VALIDATION_ERROR.

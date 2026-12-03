@@ -1,6 +1,9 @@
 """System prompt (exactly as contracts/ai.md) and the {state} block."""
 
-from ai.store import Conversation
+from collections.abc import Mapping
+from typing import Any
+
+from ai.graph.slots import COUNTERPARTY, missing_slots
 from ai.tools import allowed_tools
 
 SYSTEM_PROMPT = """You are the request interpreter for MFS Next, a demo mobile money app. You never talk to the
@@ -28,26 +31,39 @@ Rules:
 Current state:
 {state}"""
 
-SLOT_ORDER = {
-    "send_money": ("receiver", "amount"),
-    "cash_out": ("agent", "amount"),
-    "mobile_recharge": ("phone_number", "amount"),
-}
 
-
-def build_state_block(conv: Conversation) -> str:
-    lines = [f"state: {conv.state}"]
-    if conv.action:
-        lines.append(f"action: {conv.action}")
-        filled = [f"{k}={v}" for k, v in conv.slots.items() if v is not None]
+def build_state_block(state: Mapping[str, Any]) -> str:
+    """Plain lines from graph state: only values the customer typed or already saw."""
+    phase = state.get("phase") or "idle"
+    action = state.get("action")
+    slots = state.get("slots") or {}
+    lines = [f"state: {phase}"]
+    if action:
+        lines.append(f"action: {action}")
+        cp = COUNTERPARTY[action]
+        filled = []
+        if slots.get(cp) is not None:
+            filled.append(f"{cp}={slots[cp]}")
+        if slots.get("amount_taka") is not None:
+            filled.append(f"amount={slots['amount_taka']}")
         if filled:
             lines.append("filled: " + ", ".join(filled))
-        missing = [s for s in SLOT_ORDER[conv.action] if conv.slots.get(s) is None]
-        if missing:
-            lines.append(f"asking: {missing[0]}")
-    lines.append("allowed tools: " + (", ".join(allowed_tools(conv.state)) or "none"))
+        if phase == "awaiting_confirmation":
+            lines.append("asking: confirm the payment")
+        elif phase == "awaiting_choice":
+            names = ", ".join(str(c.get("name")) for c in state.get("choices") or [])
+            lines.append(f"asking: pick the {cp} ({names})")
+        else:
+            missing = missing_slots(action, slots)
+            if missing:
+                lines.append(f"asking: {missing[0]}")
+    held = state.get("held_action")
+    if held:
+        new = held.get("arguments", {}).get("action")
+        lines.append(f"asking: drop {action} and start {new}?")
+    lines.append("allowed tools: " + (", ".join(allowed_tools(phase)) or "none"))
     return "\n".join(lines)
 
 
-def build_system(conv: Conversation) -> str:
-    return SYSTEM_PROMPT.replace("{state}", build_state_block(conv))
+def build_system(state: Mapping[str, Any]) -> str:
+    return SYSTEM_PROMPT.replace("{state}", build_state_block(state))

@@ -10,6 +10,103 @@ import (
 	"database/sql"
 )
 
+const getTransactionByIdempotencyKey = `-- name: GetTransactionByIdempotencyKey :one
+SELECT
+    t.code,
+    t.kind,
+    t.counterparty_number,
+    t.operator,
+    t.amount_poisha,
+    t.fee_poisha,
+    t.balance_after_poisha,
+    t.auto_approved,
+    t.created_at,
+    cp.name AS counterparty_name
+FROM transactions t
+LEFT JOIN accounts cp ON cp.id = t.counterparty_account_id
+WHERE t.idempotency_key = ?
+`
+
+type GetTransactionByIdempotencyKeyRow struct {
+	Code               string
+	Kind               string
+	CounterpartyNumber string
+	Operator           sql.NullString
+	AmountPoisha       int64
+	FeePoisha          int64
+	BalanceAfterPoisha int64
+	AutoApproved       int64
+	CreatedAt          string
+	CounterpartyName   sql.NullString
+}
+
+func (q *Queries) GetTransactionByIdempotencyKey(ctx context.Context, idempotencyKey string) (GetTransactionByIdempotencyKeyRow, error) {
+	row := q.db.QueryRowContext(ctx, getTransactionByIdempotencyKey, idempotencyKey)
+	var i GetTransactionByIdempotencyKeyRow
+	err := row.Scan(
+		&i.Code,
+		&i.Kind,
+		&i.CounterpartyNumber,
+		&i.Operator,
+		&i.AmountPoisha,
+		&i.FeePoisha,
+		&i.BalanceAfterPoisha,
+		&i.AutoApproved,
+		&i.CreatedAt,
+		&i.CounterpartyName,
+	)
+	return i, err
+}
+
+const insertTransaction = `-- name: InsertTransaction :exec
+INSERT INTO transactions (
+    id, code, kind, account_id, counterparty_account_id, counterparty_number, operator,
+    amount_poisha, fee_poisha, balance_after_poisha, auto_approved, idempotency_key,
+    created_at, updated_at
+) VALUES (
+    ?, ?, ?, ?, ?, ?, ?,
+    ?, ?, ?, ?, ?,
+    ?, ?
+)
+`
+
+type InsertTransactionParams struct {
+	ID                    string
+	Code                  string
+	Kind                  string
+	AccountID             string
+	CounterpartyAccountID sql.NullString
+	CounterpartyNumber    string
+	Operator              sql.NullString
+	AmountPoisha          int64
+	FeePoisha             int64
+	BalanceAfterPoisha    int64
+	AutoApproved          int64
+	IdempotencyKey        string
+	CreatedAt             string
+	UpdatedAt             string
+}
+
+func (q *Queries) InsertTransaction(ctx context.Context, arg InsertTransactionParams) error {
+	_, err := q.db.ExecContext(ctx, insertTransaction,
+		arg.ID,
+		arg.Code,
+		arg.Kind,
+		arg.AccountID,
+		arg.CounterpartyAccountID,
+		arg.CounterpartyNumber,
+		arg.Operator,
+		arg.AmountPoisha,
+		arg.FeePoisha,
+		arg.BalanceAfterPoisha,
+		arg.AutoApproved,
+		arg.IdempotencyKey,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
 const listTransactionsForAccount = `-- name: ListTransactionsForAccount :many
 SELECT
     t.id,

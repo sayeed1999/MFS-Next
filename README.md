@@ -5,9 +5,9 @@ The project is developed using: [aidlc-agent-crew](https://github.com/sayeed1999
 The prototype mockups are deployed in: [MFS-Next](https://sayeed1999.github.io/mfs-next/index.html)
 
 ## Run locally (prototype, no real money)
-- Copy `.env.example` to `.env`. Pick the AI provider with `LLM_PROVIDER`: `openrouter` (default, user decision; free model `google/gemma-4-31b-it:free`) or `anthropic`, and set its key (`OPENROUTER_API_KEY` or `ANTHROPIC_API_KEY`). No code change is needed to switch (T-17). Free OpenRouter models have tight rate limits and may log prompts.
-- `docker compose up --build` then open http://localhost:3000.
-- Services: `web` (3000) -> `assistant` (8000, FastAPI, LangGraph AI workflow, MCP client) -> `mfs` (internal, Go, SQLite ledger, MCP server).
+- Copy `.env.example` to `.env`. Pick the AI provider with `LLM_PROVIDER`: `openrouter` (default, user decision; model `openrouter/free`, OpenRouter's Free Models Router, which picks a free tool-capable model per request; quality varies per message, so set `LLM_MODEL=nvidia/nemotron-3-ultra-550b-a55b:free` to pin a tested model) or `anthropic`, and set its key (`OPENROUTER_API_KEY` or `ANTHROPIC_API_KEY`). No code change is needed to switch (T-17). Free OpenRouter models have tight rate limits and may log prompts.
+- `podman compose up --build` (or `docker compose up --build`), then open http://localhost:3001. Stop with `podman compose down` (the ledger stays in the `mfs-data` volume).
+- Services: `web` (host 3001 -> 3000) -> `assistant` (host 8001 -> 8000, FastAPI, LangGraph AI workflow, MCP client) -> `mfs` (internal 8080, Go, SQLite ledger, MCP server). Change the host ports in `compose.yaml`; if you change the assistant port, set `NEXT_PUBLIC_API_URL` and `CORS_ORIGINS` in `.env` to match.
 - Design: `docs/architecture.md`, `contracts/api.md`, `contracts/ai.md`. Tasks: `docs/tasks.md`.
 
 ## How it works

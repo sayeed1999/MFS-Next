@@ -1,0 +1,169 @@
+[2026-12-03T22:27:28+06:00] [architect] [prompt]
+Project: /Users/sayeed_1999/Dev/mfs-next. Mode: plan maintenance (no new design, no ship check).
+
+User message: "podman is running on my device, so maybe you left at T-04? pick tasks one by one and finish invoking the right agent, you may skip qa-tester for the time being, and complete development properly, use parallel agent invoking if two tasks are independent."
+
+Facts I've verified:
+- docs/tasks.md: T-01..T-05 built, T-06 Compose `blocked` (on Docker), T-17 `in-progress`, T-07..T-16 and T-18 `todo`.
+- No `docker` binary. Podman 5.8.3 is installed and running, with `podman-compose` at /opt/homebrew/bin (`podman compose` delegates to it). A `compose.yaml` already exists at the repo root, and assistant/Dockerfile exists.
+- QA (qa-tester) is skipped for now per the user.
+
+Please do this (you cannot spawn agents; I, the main session, will run the engineers):
+1. Inspect the repo to determine the real state of T-17 (assistant/ai/llm/ etc. exist from a prior commit) and of T-06 (compose.yaml, Dockerfiles, .dockerignore files). Mark each accurately in docs/tasks.md (built if its Acceptance is actually met per a quick check you can run, otherwise leave in-progress/todo and note what is missing).
+2. Unblock T-06: update docs/tasks/T-06.md so its Acceptance commands use `podman compose` (or say docker/podman interchangeably), and set its status to `todo` (or `built` if already fully met — verify).
+3. Update the Run order in docs/tasks.md to reflect the remaining work and which tasks can run in parallel (no shared files), as concrete batches I can execute, e.g. "Batch 1: T-17 (ai) || T-06 (devops) || T-07 (backend) || T-12/T-13 (frontend)".
+4. Do not ask the user about the stack or target again; those are decided.
+
+Return in your RESULT: the status of each task after your check, and the ordered list of batches with the owning agent for each task.
+
+[2026-12-03T22:29:25+06:00] [frontend-engineer] [prompt]
+Project: /Users/sayeed_1999/Dev/mfs-next. Implement T-12 (customer picker, settings and consent), then T-13 (chat shell, welcome, balance, history, help), in that order. Follow docs/tasks/T-12.md and docs/tasks/T-13.md exactly, along with the designs in design/, contracts/api.md and docs/architecture.md. Work only in `web/`. Don't mock backend responses or invent endpoints. Build against the contract.
+
+After each task, run lint, typecheck and build, then check its Acceptance and set it to `built` in docs/tasks.md.
+
+Parallel work, so stay in your own area. ai-engineer is doing T-18 in `assistant/` and backend-engineer is doing T-07 in `mfs/`. Don't touch those folders. End with your RESULT block, listing the files you changed.
+
+[2026-12-03T22:29:25+06:00] [ai-engineer] [prompt]
+Project: /Users/sayeed_1999/Dev/mfs-next. Implement task T-18 exactly per docs/tasks/T-18.md, docs/architecture.md, contracts/ai.md and docs/schema.md. T-04 and T-17 are built (assistant/ai/). The T-04 Acceptance has to pass again inside T-18. Run ruff check, ruff format --check and pytest in assistant/ before reporting. When the Acceptance passes, set T-18 to `built` in docs/tasks.md.
+
+Parallel work, so stay in your own area. backend-engineer is doing T-07 in `mfs/` and frontend-engineer is doing T-12/T-13 in `web/`. Don't touch those folders. Report contract or schema problems as handoffs. End with your RESULT block, listing the files you changed.
+
+[2026-12-03T22:29:25+06:00] [backend-engineer] [prompt]
+Project: /Users/sayeed_1999/Dev/mfs-next. Implement task T-07 (MFS money tools: quote, execute, settings, reset) exactly per docs/tasks/T-07.md, docs/architecture.md, contracts/api.md (and any contracts that apply) and docs/schema.md. Work only in `mfs/` (Go). Run the Go build, vet and tests, then run every Acceptance check in the spec. When they pass, set T-07 to `built` in docs/tasks.md.
+
+Parallel work, so stay in your own area. ai-engineer is doing T-18 in `assistant/` and frontend-engineer is doing T-12/T-13 in `web/`. Don't touch those folders. Report contract or schema problems as handoffs. End with your RESULT block, listing the files you changed.
+
+[2026-12-03T22:36:04+06:00] [frontend-engineer] [prompt]
+Project: /Users/sayeed_1999/Dev/mfs-next. Implement T-14 (send money collection and confirm), then T-15 (cash out and recharge), then T-16 (PIN, processing and receipt), in that order. Follow docs/tasks/T-14.md, T-15.md and T-16.md exactly, along with the designs in design/, contracts/api.md and docs/architecture.md. Work only in `web/`.
+
+T-12 and T-13 are built. The chat screen is web/src/components/chat/ChatScreen.tsx. New cards go in the registry at web/src/components/cards/registry.ts, which exposes `renderCard()`. Don't mock backend responses or invent endpoints. Build against the contract. The assistant backend endpoints aren't live yet, so if an Acceptance line needs the backend, say it is NOT VERIFIED live.
+
+After each task, run lint, `tsc --noEmit` and `pnpm build`, then set it to `built` in docs/tasks.md.
+
+Parallel work, so stay in your own area. ai-engineer is working in `assistant/`. Don't touch `assistant/` or `mfs/`. End with your RESULT block, listing the files you changed.
+
+[2026-12-03T22:39:17+0600] [ai-engineer] [prompt]
+Project: /Users/sayeed_1999/Dev/mfs-next. Implement T-09 (AI action graph nodes: slot filling, validation, switching, confirmation interrupt) exactly per docs/tasks/T-09.md, contracts/ai.md, docs/architecture.md and docs/schema.md.
+
+What's already built:
+- T-18 built the LangGraph runtime in assistant/ai/graph/, with stub nodes in nodes_action.py and nodes_pay.py.
+- T-07 built the MFS money tools in mfs/: quote, execute_transaction, set_auto_approve, reset_demo.
+- uuid-utils is pinned at 0.20.0, which has uuid_utils.uuid7().
+
+Work only in assistant/ai/graph/, plus the ai/ prompts/tools/replies and tests your task needs. Don't edit assistant/main.py, assistant/conversations/, assistant/customers/, compose.yaml, the Dockerfiles, mfs/ or web/. Other agents are working there in parallel. The checks below use the fake model, not a real provider key. Run `uv run ruff check .`, `uv run ruff format --check .` and `uv run pytest` in assistant/. When they pass, set T-09 to `built` in docs/tasks.md. Report contract or schema problems as handoffs. End with your RESULT block, listing the files you changed.
+
+[2026-12-03T22:39:17+06:00] [backend-engineer] [prompt]
+Project: /Users/sayeed_1999/Dev/mfs-next. Implement T-11 (assistant conversations API), then T-08 (assistant customers, settings and reset API), in that order. Follow docs/tasks/T-11.md and docs/tasks/T-08.md exactly, along with contracts/api.md, contracts/ai.md, docs/architecture.md and docs/schema.md.
+
+What's already built:
+- T-18: ChatEngine runs over LangGraph. It is created in the FastAPI lifespan as app.state.chat, so tests need `with TestClient(app)`.
+- T-07: the MFS tools quote, execute_transaction, set_auto_approve and reset_demo.
+
+Work in assistant/main.py, assistant/conversations/, assistant/customers/ (plus the settings/demo routers and tests your specs name). ai-engineer is working on T-09 in assistant/ai/graph/ in parallel, so don't edit assistant/ai/. If you need a change there, write a handoff. Also leave mfs/, web/, compose.yaml and the Dockerfiles alone.
+
+The web frontend will be served at http://localhost:3001, because port 3000 is taken on this machine. Make sure the assistant's CORS allowed origins can be set by env var and that http://localhost:3001 is allowed. If the CORS setting is in .env.example files, update those. Never read or print the real .env values: it has a live API key.
+
+Run ruff check, ruff format --check and pytest in assistant/. Check each Acceptance line, then set each task to `built` in docs/tasks.md. End with your RESULT block, listing the files you changed.
+
+[2026-12-03T22:39:17+06:00] [devops-engineer] [prompt]
+Project: /Users/sayeed_1999/Dev/mfs-next. Implement T-06 (Compose, docker or podman) exactly per docs/tasks/T-06.md, which the architect updated on 2026-12-03 for Podman. compose.yaml, the three Dockerfiles and the .dockerignore files already exist. Check them and fix them; don't rewrite them. This machine has no docker. Use `podman compose`: Podman 5.8.3 is running and podman-compose is installed.
+
+User constraints:
+- Port 3000 is already taken on this host. Map the web service to host port 3001 (`3001:3000`). Make sure NEXT_PUBLIC_API_URL still points to the assistant on the host (http://localhost:8000), and that the assistant's CORS allows http://localhost:3001, set through an env var in compose.yaml. If the assistant code has no such env var, backend-engineer is adding one in T-08/T-11 right now. Don't edit assistant Python code; set the env var in compose and say so in your report. Check whether host ports 8000 and 8080 are free (e.g. `lsof -i :8000`). If one is taken, remap the host side and report it.
+- The root .env holds a real OpenRouter key. Don't print, cat or commit it. compose may reference it through env_file.
+
+Other agents are editing assistant/ and web/ source in parallel (T-09, T-11/T-08, T-14 to T-16). If an image build fails on a half-finished file in their area, wait and rebuild instead of editing their code, and report anything that keeps failing. Don't edit source files outside the Dockerfiles, .dockerignore, compose.yaml and the README run section.
+
+Run the Acceptance with `podman compose up --build -d` and so on. Afterwards, leave the stack down (`podman compose down`, keep the volume) so it doesn't hold the ports. Set T-06 to `built` when its Acceptance passes. End with your RESULT block, listing the files you changed.
+
+[2026-12-03T22:48:51+0600] [ai-engineer] [prompt]
+Project: /Users/sayeed_1999/Dev/mfs-next. Implement T-10 (AI PIN interrupt, execute node and auto-approve) exactly per docs/tasks/T-10.md, contracts/ai.md, docs/architecture.md and docs/schema.md.
+
+What's already built:
+- T-09: action nodes, confirmation interrupt and prepare_pin in assistant/ai/graph/ (nodes_action.py, nodes_pay.py, slots.py).
+- T-18: the graph runtime, PinVault, and an `execute` stub.
+- T-07: execute_transaction (idempotent) and set_auto_approve in mfs/.
+- T-11/T-08: assistant/conversations/ and assistant/customers/. Their tests (test_conversations.py) write graph state directly to reach the PIN wait.
+
+Rules:
+- The PIN must never appear in checkpoints, logs or replies.
+- Don't edit mfs/, web/, compose.yaml or the Dockerfiles.
+- Don't edit assistant/conversations/ or assistant/customers/ source. Write a handoff if they need changes.
+- The architect is resolving handoffs/H-001.md (the apply_yes_no -> prepare_pin edge) in contracts/ai.md in parallel. Don't edit contracts/ and don't implement H-001 yourself.
+
+Use the fake model; no real provider key. Run `uv run ruff check .`, `uv run ruff format --check .` and the full `uv run pytest` in assistant/. If you can, run a short live check against a local mfs binary on a scratch DB in the scratchpad, without loading any .env. Then set T-10 to `built` in docs/tasks.md. End with your RESULT block, listing the files you changed.
+
+[2026-12-03T22:48:52+0600] [architect] [prompt]
+Project: /Users/sayeed_1999/Dev/mfs-next. Plan maintenance; no ship check yet. Two items:
+
+1. Resolve handoffs/H-001.md from ai-engineer (T-09). During confirmation, contracts/ai.md has no edge from `apply_yes_no` to `prepare_pin`, so a model-mapped "sure, go ahead" currently re-shows the summary instead of moving to PIN, and the customer has to say yes twice. The "Change amount" chip has a similar gap. Choose the fix and update contracts/ai.md, with a dated Changed note. If code has to change, write a short task (for example T-19, owner ai-engineer, depends on T-10) and add it to docs/tasks.md. Mark H-001 resolved. Don't ask the user unless it's truly product-level. Recommend the option that is safest for money movement.
+
+2. devops-engineer finished T-06 on Podman with these host ports: web 3001:3000, assistant 8001:8000 (host 8000 and 3000 are used by another project), and mfs not published. NEXT_PUBLIC_API_URL defaults to http://localhost:8001, and CORS_ORIGINS is in compose.yaml. Update docs/architecture.md section 11 (and anything else that says 3000/8000 for host access) and docs/tasks/T-06.md to match.
+
+ai-engineer is building T-10 in assistant/ai/graph/ in parallel. Edit only docs/, contracts/ and handoffs/. End with a RESULT block that lists any new task.
+
+[2026-12-03T22:56:19+06:00] [ai-engineer] [prompt]
+Thanks, T-10 is accepted. Next task for you: T-19 (AI confirmation consent and Change amount, which resolves H-001). Implement it exactly per docs/tasks/T-19.md and the updated contracts/ai.md; look for the "Changed: 2026-12-03 H-001" notes. In short:
+- a shared, normalised list of confirm and no words in the pre-router;
+- a model answer_yes_no(yes) at the summary leads to the "To confirm the payment, tap Confirm or type "confirm"." re-ask, then await_confirmation again, with no new summary;
+- the "Change amount" chip clears only the amount, sets one_shot false, and asks "How much?" through fill_slots, with no model call.
+
+Same rules as before: the PIN never goes into state, logs or checkpoints, and don't touch mfs/, web/, contracts/, conversations/, customers/ or compose. Run ruff check, ruff format --check and the full pytest, plus your live check if it's cheap. Set T-19 to `built` in docs/tasks.md and end with a RESULT block that lists the files you changed.
+
+[2026-12-03T22:59:02+06:00] [devops-engineer] [prompt]
+All development tasks are now built: T-07 to T-19 are done, including the assistant APIs, the full LangGraph flow and the web flows. The architect updated docs/tasks/T-06.md (ports 3001/8001, plus a new CORS check). Please do the final smoke run:
+
+1. `podman compose up --build -d` and re-run the whole T-06 Acceptance, including the new CORS check.
+2. End-to-end API smoke against http://localhost:8001 using the real stack. The root .env has a live OPENROUTER_API_KEY, which the user provided for this, so this time load it the normal way (no empty --env-file), but never print it. Keep model calls to a handful:
+   - GET /v1/customers
+   - POST /v1/conversations for one customer
+   - POST a message "what's my balance?", which should reply with a balance card
+   - "send 50 taka to Rafiq Ahmed" (or a seeded receiver), then confirm, then POST /pin with the demo PIN 12345. Expect a receipt and a lower balance.
+   - GET http://localhost:3001/ returns 200.
+   - Paths and shapes are in contracts/api.md.
+3. If something fails, tell me which service and why (logs from `podman compose logs <svc>`, with secrets redacted). Don't fix application code; write a handoff to the owner instead.
+4. Leave the stack RUNNING at the end so the user can try http://localhost:3001, and report the exact URLs.
+
+End with a RESULT block.
+
+[2026-12-03T23:25:51+06:00] [devops-engineer] [prompt]
+User answer to Q1: option 2, switch to another free model.
+
+1. Find a free OpenRouter model (`:free`) that supports tool calling. Check the public models list (https://openrouter.ai/api/v1/models, look at `supported_parameters` containing "tools"). Prefer a capable instruct model that isn't on the same rate-limited Google AI Studio pool. Before switching, test 1 or 2 candidates from inside the container with one small tool-calling request each, and never print the key.
+2. Set `LLM_MODEL=<chosen>` in the root .env: replace the existing LLM_MODEL line if there is one, otherwise append it. Edit only that line, and don't print or touch the OPENROUTER_API_KEY line (use sed/grep -v on the variable name, never cat). Then `podman compose up -d assistant`.
+3. Re-run the chat smoke on a fresh conversation:
+   - "what's my balance?" should give a balance card;
+   - "send 50 taka to Rafiq Ahmed", then "Confirm", then POST /pin with 12345, should give a receipt and a balance 5000 poisha lower (plus any fee).
+   Keep model calls few. If a step fails because of our code, write a handoff to the owner with redacted logs and the exact request/response.
+4. Leave the stack running. Report the chosen model and why, and the result of each step, in a RESULT block. Don't edit docs/architecture.md; I'll have the architect record the model change.
+
+[2026-12-03T23:27:31+0600] [architect] [prompt]
+User decision (2026-12-03): OpenRouter rate-limited the default free model `google/gemma-4-31b-it:free` upstream on tool-calling requests, so the user chose to switch free models. devops-engineer tested and set `LLM_MODEL=nvidia/nemotron-3-ultra-550b-a55b:free` in the root .env. It is served by Nvidia, supports tools and tool_choice, and responds in about 3 s. Fallback: `nvidia/nemotron-3.5-super-vl:free`, which also passed. The end-to-end chat smoke passed with it: balance, send 50, confirm, PIN, receipt.
+
+Please record this as a dated decision in docs/architecture.md, wherever the gemma model is named. For this one change you may also update the default model mentioned in the root README.md, root .env.example and assistant/.env.example; don't touch the real .env. If the default is hard-coded in assistant/config.py (AISettings), tell me in the RESULT instead of editing code. Reply with a short RESULT.
+
+[2026-12-03T23:58:00+0600] [architect] [prompt]
+Project: /Users/sayeed_1999/Dev/mfs-next. Plan maintenance; no ship check.
+
+User decision (2026-12-03, final, replaces the earlier Nemotron switch): use `LLM_MODEL=openrouter/free`, OpenRouter's Free Models Router, which picks any available free model per request and supports tools. Its user message was "no use openrouter/free". Background:
+- The first default, `google/gemma-4-31b-it:free`, was rate-limited upstream (429) on tool calls.
+- `nvidia/nemotron-3-ultra-550b-a55b:free` was tested and passed. You recorded it earlier in docs/architecture.md section 1/2 and in the contracts/ai.md header. Supersede those notes.
+- I have already set `LLM_MODEL=openrouter/free` in the root .env (never read or print it), root .env.example and assistant/.env.example, and restarted the stack.
+- Live smoke with openrouter/free: balance card OK. "send 50 taka to Rafiq Ahmed" was misread once ("Sorry, I didn't get that"), because the routed model made no tool call. The next message "sure, go ahead" produced the send_money summary, then Confirm, PIN 12345, receipt TX8QP4E08P, balance 50000 -> 45000. The money safeguards (confirm words, PIN) held. The known trade-off is that the model varies per call, so tool-calling quality is inconsistent.
+
+Do:
+1. Update docs/architecture.md and contracts/ai.md: openrouter/free is the chosen model, with a dated Changed note and the trade-off above. Replace the Nemotron wording; you may mention it as a tested pinned alternative.
+2. Update the root README.md model line, which still names gemma. This time you may edit README.md as well as docs/, contracts/ and handoffs/.
+3. The code default is still gemma: `assistant/ai/llm/factory.py` line 16, plus assertions in `assistant/tests/test_llm_providers.py` (around lines 174 and 613), and `docs/tasks/T-17.md` names gemma. Write a small task T-20 (owner ai-engineer, depends on T-19): change the OpenRouter default to `openrouter/free`, update those tests and the T-17 spec wording, and keep ruff and pytest green. Add it to docs/tasks.md. Don't edit code yourself.
+4. Optional, your call: if it is a cheap, contract-level improvement, note in T-20 a short retry or nudge when the model returns no tool call for a clear action request. Only include it if it fits the existing contract rules; otherwise leave it out and say why.
+
+End with a RESULT block listing the files you changed and the new task.
+
+[2026-12-03T23:31:50+06:00] [ai-engineer] [prompt]
+Next task for you: T-20. Implement it exactly per docs/tasks/T-20.md and the updated contracts/ai.md (Interpret node step 3, Changed 2026-12-03):
+- the OpenRouter default in assistant/ai/llm/factory.py becomes `openrouter/free`, and the test assertions in test_llm_providers.py are updated to match;
+- no other `gemma` string is left in assistant/ code;
+- when round 1 returns no tool call, it is retried once, unchanged, still requiring a tool call, and the retry counts toward the 5-round cap. A second no-call answer gets the unclear reply. Provider errors are not retried.
+
+Same boundaries as before: don't touch mfs/, web/, contracts/, docs other than the T-20 status in docs/tasks.md, conversations/, customers/, or any .env file. Run ruff check, ruff format --check and the full pytest. Then rebuild and restart only the assistant (`podman compose up -d --build assistant`, from the repo root; the root .env already has LLM_MODEL=openrouter/free, never print it). Do one cheap live check against http://localhost:8001: a new conversation for any customer from GET /v1/customers, then "send 50 taka to Rafiq Ahmed". Expect a summary card, and stop there; don't confirm. Leave the stack running. Set T-20 to `built` and end with a RESULT block listing the files you changed.
+

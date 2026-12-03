@@ -4,28 +4,32 @@
 - T-03 Assistant foundation + MCP client | backend-engineer | Depends on: T-02 | built
 - T-04 AI foundation + tool loop and guardrails (direct loop; refactored by T-18) | ai-engineer | Depends on: T-03 | built
 - T-05 Foundation + web | frontend-engineer | Depends on: - | built
-- T-06 Compose | devops-engineer | Depends on: T-01, T-02, T-03, T-04, T-05 | blocked
-- T-07 MFS money tools: quote, execute, settings, reset | backend-engineer | Depends on: T-02 | todo
-- T-08 Assistant customers, settings and reset API | backend-engineer | Depends on: T-07, T-18 | todo
-- T-09 AI action graph nodes: slot filling, validation, switching, confirmation interrupt | ai-engineer | Depends on: T-07, T-18 | todo
-- T-10 AI PIN interrupt, execute node and auto-approve | ai-engineer | Depends on: T-09 | todo
-- T-11 Assistant conversations API | backend-engineer | Depends on: T-18 | todo
-- T-12 Web customer picker, settings and consent | frontend-engineer | Depends on: T-05 | todo
-- T-13 Web chat shell, welcome, balance, history, help | frontend-engineer | Depends on: T-05 | todo
-- T-14 Web send money collection and confirm | frontend-engineer | Depends on: T-13 | todo
-- T-15 Web cash out and recharge | frontend-engineer | Depends on: T-14 | todo
-- T-16 Web PIN, processing and receipt | frontend-engineer | Depends on: T-14 | todo
-- T-17 AI provider abstraction: get_ai_client for Anthropic and OpenRouter | ai-engineer | Depends on: T-04 | in-progress
-- T-18 AI graph foundation: LangGraph runtime, state, checkpointer, interpret node | ai-engineer | Depends on: T-04, T-17 | todo
+- T-06 Compose (docker or podman) | devops-engineer | Depends on: T-01, T-02, T-03, T-04, T-05, T-18 | built
+- T-07 MFS money tools: quote, execute, settings, reset | backend-engineer | Depends on: T-02 | built
+- T-08 Assistant customers, settings and reset API | backend-engineer | Depends on: T-07, T-18 | built
+- T-09 AI action graph nodes: slot filling, validation, switching, confirmation interrupt | ai-engineer | Depends on: T-07, T-18 | built
+- T-10 AI PIN interrupt, execute node and auto-approve | ai-engineer | Depends on: T-09 | built
+- T-11 Assistant conversations API | backend-engineer | Depends on: T-18 | built
+- T-12 Web customer picker, settings and consent | frontend-engineer | Depends on: T-05 | built
+- T-13 Web chat shell, welcome, balance, history, help | frontend-engineer | Depends on: T-05 | built
+- T-14 Web send money collection and confirm | frontend-engineer | Depends on: T-13 | built
+- T-15 Web cash out and recharge | frontend-engineer | Depends on: T-14 | built
+- T-16 Web PIN, processing and receipt | frontend-engineer | Depends on: T-14 | built
+- T-17 AI provider abstraction: get_ai_client for Anthropic and OpenRouter | ai-engineer | Depends on: T-04 | built
+- T-18 AI graph foundation: LangGraph runtime, state, checkpointer, interpret node | ai-engineer | Depends on: T-04, T-17 | built
+- T-19 AI confirmation consent and Change amount (H-001) | ai-engineer | Depends on: T-10 | built
+- T-20 OpenRouter default openrouter/free and round-1 retry on a call-less answer | ai-engineer | Depends on: T-19 | built
 
 ## Run order
-Status vocabulary: `built` is set by the owner; `done` only by qa-tester. T-01, T-02, T-03 stay `built`.
-1. T-01, T-02, T-03: built.
-2. Parallel batch A: T-04 (ai-engineer, writes `assistant/ai/`) and T-05 (frontend-engineer, writes `web/`). No dependency edge and no shared files.
-3. T-06 Compose (needs T-04 and T-05 built).
-4. After T-04: T-11 (backend). After T-05: T-12, T-13 (frontend). T-07 (backend, needs T-02 only) can run any time after T-02, in parallel with batch A (it writes `mfs/`).
-5. Then T-08, T-09, T-10, T-14, T-15, T-16 by dependency.
-6. T-17 (added 2026-12-02, user request: no vendor lock) runs next for ai-engineer: it reworks `ai/llm`, `ai/loop.py`, `ai/tools.py`, so T-09 and T-11 wait for it. It does not touch `mfs/` or `web/`, so T-07, T-12, T-13 may run in parallel.
-7. T-18 (added 2026-12-02, user decision: AI runtime `langgraph`) runs right after T-17 (both rewrite `ai/loop.py` and `ai/service.py`, so never in parallel). It refactors the built T-04 engine onto a LangGraph graph with stub nodes; T-04 stays `built` and its Acceptance is re-run inside T-18.
-8. After T-18: T-09 (needs T-07 too), then T-10; T-11 and T-08 (backend, `assistant/conversations/` and `assistant/customers/`; both need the T-18 `ChatEngine`) run in parallel with T-09. T-09 and T-10 write `assistant/ai/graph/` only; T-11 and T-08 do not touch it.
-9. Order: T-17 -> T-18 -> T-09 -> T-10. T-06 is blocked on Docker and independent of this chain (its compose file does not change for LangGraph).
+Status vocabulary: `built` is set by the owner; `done` only by qa-tester (skipped for now, user 2026-12-03).
+Built: T-01, T-02, T-03, T-04, T-05, T-17 (T-17 checked 2026-12-03: `ai/llm/` package, factory, both adapters, config, env templates, compose lines present; ruff clean; 50 passed, 1 skipped (needs live mfs)).
+Batches below are run in order. Tasks joined by `||` share no files and run in parallel; `->` runs in one owner session, in order.
+
+- Batch 1: T-18 (ai-engineer: `assistant/ai/`, `assistant/main.py`, `assistant/pyproject.toml`, `uv.lock`) || T-07 (backend-engineer: `mfs/` only) || T-12 -> T-13 (frontend-engineer: `web/` only)
+- Batch 2 (needs T-18 and T-07 built): T-06 (devops-engineer: `compose.yaml`, Dockerfiles, `.dockerignore`, root `.env.example`, README run section) || T-09 (ai-engineer: `assistant/ai/graph/`) || T-11 -> T-08 (backend-engineer: `assistant/conversations/`, then `assistant/customers/`; both edit `assistant/main.py`, so never in parallel) || T-14 (frontend-engineer: `web/`)
+- Batch 3 (needs T-09 and T-14 built): T-10 (ai-engineer: `assistant/ai/graph/`, `assistant/ai/service.py`) || T-15 -> T-16 (frontend-engineer: `web/`, same chat screens)
+- Batch 4 (needs T-10 built): T-19 (ai-engineer: `assistant/ai/graph/`, `assistant/ai/replies.py`, tests). Same files as T-10, so never in parallel with it.
+- Batch 5 (needs T-19 built): T-20 (ai-engineer: `assistant/ai/llm/factory.py`, `assistant/ai/graph/nodes_input.py`, tests). Never in parallel with another `assistant/ai/` task.
+- After Batch 4: devops-engineer re-runs the T-06 Acceptance with `podman compose up --build -d` as an end-to-end smoke of the finished build (no status change unless it fails; then a handoff to the failing owner).
+
+Why this order: T-18 -> T-09 -> T-10 is the longest chain, so it starts first. T-06 waits for T-18 because its image check needs `langgraph` in `uv.lock`, and building while T-18 rewrites the lock would fail `uv sync --frozen`. T-06 runs while other tasks edit source; if an image build fails on a half-finished file from a parallel task, rebuild once that task is `built` before reporting a defect.

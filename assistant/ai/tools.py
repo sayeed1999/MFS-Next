@@ -1,4 +1,4 @@
-"""The 8 LLM tools: argument models (extra forbidden), JSON schemas, state -> allowed tools."""
+"""The 8 LLM tools: argument models (extra forbidden), JSON schemas, phase -> allowed tools."""
 
 from typing import Literal
 
@@ -112,7 +112,7 @@ DESCRIPTIONS: dict[str, str] = {
 }
 
 _READ = ("show_balance", "show_transactions", "show_help", "ask_clarification")
-ALLOWED_BY_STATE: dict[str, tuple[str, ...]] = {
+ALLOWED_BY_PHASE: dict[str, tuple[str, ...]] = {
     "idle": ("start_action", *_READ),
     "collecting": ("update_details", "cancel_action", "start_action", *_READ),
     "awaiting_choice": ("update_details", "cancel_action", "start_action", *_READ),
@@ -128,13 +128,13 @@ ALLOWED_BY_STATE: dict[str, tuple[str, ...]] = {
 }
 
 
-def allowed_tools(state: str) -> tuple[str, ...]:
-    return ALLOWED_BY_STATE.get(state, ())
+def allowed_tools(phase: str) -> tuple[str, ...]:
+    return ALLOWED_BY_PHASE.get(phase, ())
 
 
-def tool_definitions(state: str) -> list[ToolSpec]:
+def tool_definitions(phase: str) -> list[ToolSpec]:
     specs = []
-    for name in allowed_tools(state):
+    for name in allowed_tools(phase):
         schema = TOOL_MODELS[name].model_json_schema()
         schema.pop("title", None)
         specs.append(ToolSpec(name=name, description=DESCRIPTIONS[name], parameters=schema))

@@ -66,6 +66,7 @@ func requestID() echo.MiddlewareFunc {
 				id = uuid.NewString()
 			}
 			c.Set(ctxRequestID, id)
+			c.SetRequest(c.Request().WithContext(ledger.WithRequestID(c.Request().Context(), id)))
 			c.Response().Header().Set(headerRequestID, id)
 			return next(c)
 		}

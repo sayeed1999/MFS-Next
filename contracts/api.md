@@ -1,5 +1,6 @@
 # API Contract
-- Base URL: `http://localhost:8000` (service `assistant/`). The web calls only this service.
+- Base URL: `http://localhost:8001` under Compose (host 8001 -> container 8000); `http://localhost:8000` when the assistant runs outside Compose (`uv run uvicorn`). Service `assistant/`. The web calls only this service.
+- Changed: 2026-12-03 T-06 host ports (8000 and 3000 are taken on the dev host). Paths and shapes unchanged.
 - Auth: none (prototype). The caller names the customer with `customer_id`.
 - Content type: application/json
 - Naming: snake_case

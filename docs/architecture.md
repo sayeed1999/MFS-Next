@@ -11,6 +11,7 @@ Target: prototype
   - AI provider Anthropic, model `claude-haiku-4-5` (fast, cheap, strong tool calling). Data sent: chat text only, all demo data.
   - Changed: 2026-12-02 no vendor lock (user request): provider chosen by env `LLM_PROVIDER` = `openrouter` (OpenAI-compatible API) or `anthropic`.
   - Changed: 2026-12-02 user decision: default provider `openrouter` (was `anthropic`), default OpenRouter model `google/gemma-4-31b-it:free` (a free model; was `anthropic/claude-haiku-4.5`), chosen from the live OpenRouter model list: ids ending `:free` whose `supported_parameters` include `tools` and `tool_choice`; an instruct model with native function calling and a 256K context. Anthropic stays fully supported with `LLM_PROVIDER=anthropic`. Note: free models must support `tools`, have tight rate limits, and the upstream may log prompts (demo data only). Rejected: LangChain as the switch layer (stack-defaults: never add it only to call one model); LiteLLM (extra dependency for two adapters we can write in ~150 lines).
+  - Changed: 2026-12-03 user decision (final; supersedes the same-day Nemotron note): OpenRouter model `openrouter/free`, the Free Models Router, which picks an available free model per request and routes only to models that support tools. Reason: `google/gemma-4-31b-it:free` was rate-limited upstream (429) on tool calls. Live smoke passed: balance card; send 50 to Rafiq Ahmed, Confirm, PIN, receipt, balance 50000 -> 45000. Trade-off: the model changes per call, so tool-calling quality varies; once, "send 50 taka to Rafiq Ahmed" got no tool call and the unclear reply. The money safeguards (deterministic confirm words, PIN) do not depend on the model and held. Mitigation: one retry of round 1 when it returns no tool call (contracts/ai.md, Interpret node; T-20). Tested pinned alternative: `nvidia/nemotron-3-ultra-550b-a55b:free` (passed the same smoke; set `LLM_MODEL` to pin it for steadier tool calls). Set by `LLM_MODEL` in the root `.env`; T-20 makes `openrouter/free` the code default in `assistant/ai/llm/factory.py`.
   - Changed: 2026-12-02 user decision: AI runtime `langgraph` (was `direct`: bounded tool loop plus a hand-written flow engine). Signals (R-IDs): multi-step workflows whose later steps depend on earlier ones and that branch, switch and loop (R-03, R-04, R-06, R-07, R-08); a human decision mid-run that resumes at the same point: confirmation (R-05) and PIN (R-05); state kept between user messages (R-03 switching and queued actions, R-05); a step that must not be redone on retry: execution (R-05, R-10). Plain `langgraph`, no LangChain: nodes call our `LLMClient` (T-17) and `mcp_client` directly. Rejected: `langgraph+langchain` (nothing needs a LangChain component; a provider layer already exists).
   - Checkpointer: `InMemorySaver` (ships with `langgraph`), one thread per conversation (`thread_id` = `conversation_id`). Chosen over `langgraph-checkpoint-sqlite` because the assistant has no database and prototype chat state may be lost on restart (storage level 3). Swapping is one factory (`ai/graph/checkpoint.py`).
   - PIN safety: the PIN never enters graph state or a checkpoint. `submit_pin` stores it in a one-shot in-process vault and resumes the graph with only a random ticket; the `execute` node takes the PIN out of the vault.
@@ -27,7 +28,7 @@ Target: prototype
 - Mobile: none (PRD platform: web).
 - Database: SQLite (`modernc.org/sqlite`) in `mfs/`, file in the `mfs-data` named volume. sqlc + golang-migrate.
 - Auth: none (prototype). Demo PIN 12345 per customer, checked by `mfs/`.
-- AI provider: switchable, `LLM_PROVIDER=openrouter` (default, `openai` SDK with `base_url`, default model `google/gemma-4-31b-it:free`, free) or `anthropic` (`anthropic` SDK, `claude-haiku-4-5`); `LLM_MODEL` overrides. One factory `get_ai_client()` in `assistant/ai/llm/`; details in `contracts/ai.md`, Provider abstraction.
+- AI provider: switchable, `LLM_PROVIDER=openrouter` (default, `openai` SDK with `base_url`, model `openrouter/free` (OpenRouter Free Models Router; the free model varies per request), via `LLM_MODEL` and, after T-20, the code default (Changed: 2026-12-03, see section 1)) or `anthropic` (`anthropic` SDK, `claude-haiku-4-5`); `LLM_MODEL` overrides. One factory `get_ai_client()` in `assistant/ai/llm/`; details in `contracts/ai.md`, Provider abstraction.
 - AI runtime: langgraph (plain, no LangChain) - R-03, R-04, R-05, R-06, R-07, R-08, R-10 (user decision 2026-12-02). Python backend, so `assistant/` stays FastAPI. Packages: `langgraph` (includes the in-memory checkpointer). Details: `contracts/ai.md`, Workflow graph.
 - Containers and hosting: Docker Compose, local only.
 
@@ -69,7 +70,7 @@ compose.yaml  docs/  contracts/  tests/
 - assistant (in `assistant/`): `uv sync` | `uv run uvicorn main:app --reload` | `uv run pytest` | `uv run ruff check .` and `uv run ruff format --check .`
 - mfs (in `mfs/`): `go mod download` | `sqlc generate` | `go run . migrate` | `go run . seed` | `go run . serve` | `go test -race ./...` | `golangci-lint run` and `gofmt -l .` (prints nothing) | `go build ./...` | new migration: `migrate create -ext sql -dir migrations -seq <name>`
 - web (in `web/`): `pnpm install` | `pnpm dev` | `pnpm lint` | `pnpm exec tsc --noEmit` | `pnpm build`
-- Whole stack (root): `docker compose up --build -d` | `docker compose down`. E2E (in `tests/e2e/`): `pnpm exec playwright test`
+- Whole stack (root): `docker compose up --build -d` | `docker compose down` (Podman: `podman compose ...`, same files). E2E (in `tests/e2e/`): `pnpm exec playwright test`
 
 ## 5. Data model (`mfs/` only; columns in `docs/schema.md`, database-engineer)
 - Account: a demo customer or agent; name, unique 11-digit number, balance, demo PIN - R-01, R-02, R-07 - has many Transaction.
@@ -83,7 +84,7 @@ compose.yaml  docs/  contracts/  tests/
 - PIN: every money action needs the demo PIN (12345), sent only to `POST /v1/conversations/{id}/pin`, never to the LLM, never logged. 3 tries per transaction (R-05).
 
 ## 7. API conventions
-- Web -> assistant: REST, base `http://localhost:8000`, prefix `/v1`. Contract: `contracts/api.md`.
+- Web -> assistant: REST, base `http://localhost:8001` under Compose (`http://localhost:8000` outside Compose), prefix `/v1`. Contract: `contracts/api.md`.
 - assistant -> mfs: MCP tools over streamable HTTP at `http://mfs:8080/mcp`. Contract: `contracts/api.md`, section MFS MCP tools.
 - Error format (one shape): `{ "error": { "code": "STRING_CODE", "message": "human text", "details": [] } }`. MCP tool errors carry the same `code` in the tool result.
 - Pagination: none (history max 10). AI contract: `contracts/ai.md`.
@@ -111,15 +112,16 @@ compose.yaml  docs/  contracts/  tests/
 ## 11. Runtime services
 - One `compose.yaml` at the repo root starts every service.
 - mfs: build `mfs/` - port 8080, internal only (not published) - env: DATABASE_URL (`file:/data/mfs.db`), SEED_MODE (`demo`), PORT, LOG_LEVEL - volume `mfs-data:/data` - health: GET /health - start: `migrate`, `seed` (only when the database is empty), `serve`.
-- assistant: build `assistant/` - port 8000 - env: MFS_MCP_URL (`http://mfs:8080/mcp`), LLM_PROVIDER, LLM_MODEL, ANTHROPIC_API_KEY, OPENROUTER_API_KEY, OPENROUTER_BASE_URL, LLM_TIMEOUT_SECONDS, LLM_MAX_RETRIES, CORS_ORIGINS, LOG_LEVEL - health: GET /health - start: `uvicorn main:app --host 0.0.0.0 --port 8000 --workers 1` - depends on mfs healthy.
-- web: build `web/` - port 3000 - env: NEXT_PUBLIC_API_URL (`http://localhost:8000`) - health: GET / - depends on assistant healthy.
-- Compose build contexts are `./mfs`, `./assistant`, `./web` (mixed languages, no shared code). Secrets come from a root `.env` (gitignored; `.env.example` committed), not from `assistant/.env`. The `compose.yaml` and Dockerfiles do not exist until T-06 runs (after T-04 and T-05).
-- Local: `docker compose up --build`. Host: local only. No `db` service (SQLite).
+- assistant: build `assistant/` - container port 8000, host 8001 (`8001:8000`) - env: MFS_MCP_URL (`http://mfs:8080/mcp`), LLM_PROVIDER, LLM_MODEL, ANTHROPIC_API_KEY, OPENROUTER_API_KEY, OPENROUTER_BASE_URL, LLM_TIMEOUT_SECONDS, LLM_MAX_RETRIES, CORS_ORIGINS (default `http://localhost:3001`), LOG_LEVEL - health: GET /health - start: `uvicorn main:app --host 0.0.0.0 --port 8000 --workers 1` - depends on mfs healthy.
+- web: build `web/` - container port 3000, host 3001 (`3001:3000`) - build arg: NEXT_PUBLIC_API_URL (default `http://localhost:8001`, baked in at build time) - health: GET / - depends on assistant healthy. Open http://localhost:3001.
+- Host ports: Changed: 2026-12-03 (T-06) host 3000 and 8000 are used by another project on the dev host, so web is 3001 and assistant 8001; mfs is not published. To change a host port edit `compose.yaml`; changing the assistant port also needs `NEXT_PUBLIC_API_URL` and `CORS_ORIGINS` in the root `.env`, then a rebuild of web.
+- Compose build contexts are `./mfs`, `./assistant`, `./web` (mixed languages, no shared code). Secrets come from a root `.env` (gitignored; `.env.example` committed), not from `assistant/.env`.
+- Local: `docker compose up --build` (or `podman compose up --build`; both must work, Changed: 2026-12-03 user runs Podman). Host: local only. No `db` service (SQLite).
 
 ## 12. Limits
 - Pretend money only. Anyone can act as any customer; every PIN is 12345 and shown on screen.
 - An unfinished chat (including a payment waiting for its PIN) is lost if the assistant restarts; balances and history are kept.
-- Needs an internet connection and an API key for the chosen provider (Anthropic or OpenRouter) for chat; without it the chat replies "assistant unavailable". Through OpenRouter, chat text also passes through OpenRouter, and a model without tool calling will not work.
+- Needs an internet connection and an API key for the chosen provider (Anthropic or OpenRouter) for chat; without it the chat replies "assistant unavailable". Through OpenRouter, chat text also passes through OpenRouter, and a model without tool calling will not work. With `openrouter/free` the model varies per message, so now and then a clear request gets "Sorry, I didn't get that" and must be repeated; payments still always need Confirm and the PIN.
 - One presenter at a time; not built for many users.
 
 ## 13. Upgrade path
