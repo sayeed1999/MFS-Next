@@ -1,0 +1,18 @@
+[2026-12-05T12:00:00+06:00] [product-owner] [prompt]
+Project: /Users/sayeed_1999/Dev/mfs-next. Update the existing PRD (docs/prd.md) and stories (docs/stories/R-NN.md).
+
+User request: lock in the requirement for a mobile device as well. Add exactly ONE new story (next number, R-11) that adds a mobile app (phone) as a platform alongside the existing web prototype. Mark it [MVP] [MUST] [APPROVED] (user has approved it).
+
+Context / decisions already made with the user:
+- The mobile app is React Native with Expo (Android-first, iOS from the same codebase, store builds via EAS). Not a wrapped web app (no Capacitor/WebView).
+- The existing web (Next.js) prototype stays as is.
+- The mobile app delivers the same journeys and stories R-01..R-10 against the same backend/API contract; no new business features.
+- Keep scope tight: no biometrics, push, contacts, voice etc. unless you list them as out of scope / future.
+
+Changes:
+- PRD overview Platform: web + mobile (Android first, iOS supported).
+- Add R-11 to the story list and write docs/stories/R-11.md with clear acceptance criteria (app installs and runs on an Android phone/emulator, customer picker, chat with all 4 actions, PIN confirm, balance/history, auto-approve settings — parity with web; talks to same backend; works on small screens; keyboard doesn't hide composer; etc.).
+- Add a journey if useful (e.g., J-06 run J-01 on the phone).
+- Update Out of scope for mobile-specific items deferred (biometrics, push, contacts picker, store publishing if appropriate — state store submission as deferred unless needed).
+Do not change other stories' meaning. Report what you changed.
+
