@@ -43,10 +43,14 @@ def missing_key(log: logging.Logger, provider: str) -> ChatError:
 
 
 def failed(log: logging.Logger, provider: str, code: str, exc: BaseException | None) -> None:
-    """Exception type only: provider messages may echo request content."""
-    fields = {"provider": provider}
+    """Exception type and HTTP status only: provider messages may echo request content.
+    The status tells a bad key (401, or 400 on xAI) from a missing model (404) or a rate limit (429)."""
+    fields: dict[str, object] = {"provider": provider}
     if exc is not None:
         fields["exc_type"] = type(exc).__name__
+        status = getattr(exc, "status_code", None)
+        if status is not None:
+            fields["status_code"] = status
     log.error(code, extra={"fields": fields})
 
 

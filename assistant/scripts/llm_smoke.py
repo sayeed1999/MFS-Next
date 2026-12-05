@@ -3,6 +3,7 @@
 One tool-calling request through get_ai_client and the real adapter. Needs network and the
 selected provider's key in the environment, e.g. from the root .env:
     LLM_PROVIDER=openrouter uv run --env-file ../.env python -m scripts.llm_smoke
+Ollama needs no key: LLM_PROVIDER=ollama OLLAMA_BASE_URL=http://localhost:11434/v1 ...
 Prints provider, model, tool calls, finish reason and token counts only (never the key)."""
 
 import asyncio

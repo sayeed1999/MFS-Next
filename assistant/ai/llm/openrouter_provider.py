@@ -1,8 +1,10 @@
-"""OpenAI-compatible Chat Completions adapters: OpenRouter and xAI (Grok).
+"""OpenAI-compatible Chat Completions adapters: OpenRouter, xAI (Grok), Ollama, and any other
+OpenAI-compatible endpoint.
 The only module importing `openai`."""
 
 import json
 import logging
+import re
 import time
 from collections.abc import Sequence
 from typing import Any
@@ -121,23 +123,63 @@ def from_openai_response(resp: Any) -> LLMResponse:
     )
 
 
+_FENCE = re.compile(r"^```(?:json)?\s*|\s*```$")
+_TAGS = re.compile(r"</?tool_call>")
+
+
+def tool_calls_from_text(text: str | None, tool_names: set[str]) -> list[ToolCall]:
+    """Small local models sometimes write the call as JSON text instead of a tool call:
+    {"name": "show_balance", "arguments": {...}} (also a list of them, in a code fence or in
+    <tool_call> tags). Recovered only when every name is a tool offered in this request;
+    anything else is left as text, so the engine treats it as "no tool call"."""
+    if not text:
+        return []
+    raw = _TAGS.sub("", _FENCE.sub("", text.strip())).strip()
+    chunks: list[Any] = []
+    try:
+        parsed = json.loads(raw)
+        chunks = parsed if isinstance(parsed, list) else [parsed]
+    except ValueError:
+        try:  # one JSON object per line
+            chunks = [json.loads(line) for line in raw.splitlines() if line.strip()]
+        except ValueError:
+            return []
+    calls: list[ToolCall] = []
+    for i, item in enumerate(chunks):
+        if not isinstance(item, dict):
+            return []
+        fn = item.get("function") if isinstance(item.get("function"), dict) else item
+        name = fn.get("name")
+        args = fn.get("arguments", fn.get("parameters", {}))
+        if name not in tool_names:
+            return []
+        calls.append(ToolCall(id=f"text_call_{i}", name=name, arguments=_arguments(args)))
+    return calls
+
+
 class _OpenAICompatClient:
     """Shared adapter for OpenAI-compatible providers. Timeout and retries come from
     AISettings. No identifying headers are sent. `settings.llm_model` is resolved by the factory."""
 
     provider: str
+    needs_key = True
+    text_tool_calls = False  # recover tool calls written as JSON text (local models)
 
     def __init__(self, settings: AISettings, logger: logging.Logger) -> None:
         api_key, base_url = self._endpoint(settings)
         self.model = settings.llm_model
-        self._has_key = bool(api_key.strip())
+        self._has_key = bool(api_key.strip()) or not self.needs_key
         self._log = logger
         self._client = openai.AsyncOpenAI(
             base_url=base_url,
-            api_key=api_key or "missing",
-            timeout=settings.llm_timeout_seconds,
+            api_key=api_key.strip() or "missing",
+            timeout=self._timeout(settings),
             max_retries=settings.llm_max_retries,
         )
+
+    @staticmethod
+    def _timeout(settings: AISettings) -> float:
+        return settings.llm_timeout_seconds
 
     @staticmethod
     def _endpoint(settings: AISettings) -> tuple[str, str]:
@@ -171,6 +213,15 @@ class _OpenAICompatClient:
         if not getattr(resp, "choices", None):
             failed(self._log, provider, "AI_PROVIDER_ERROR empty choices", None)
         response = from_openai_response(resp)
+        if self.text_tool_calls and tools and not response.tool_calls:
+            recovered = tool_calls_from_text(response.text, {t.name for t in tools})
+            if recovered:
+                response = LLMResponse(
+                    text=None,
+                    tool_calls=recovered,
+                    finish_reason="tool_calls",
+                    usage=response.usage,
+                )
         log_call(self._log, provider, self.model, response, started)
         return response
 
@@ -191,3 +242,33 @@ class XAIClient(_OpenAICompatClient):
     @staticmethod
     def _endpoint(settings: AISettings) -> tuple[str, str]:
         return settings.xai_api_key, settings.xai_base_url
+
+
+class OllamaClient(_OpenAICompatClient):
+    """Local models via Ollama's OpenAI-compatible endpoint. No key. Longer timeout: the first
+    call loads the model into memory and CPU inference is slow."""
+
+    provider = "ollama"
+    needs_key = False
+    text_tool_calls = True
+
+    @staticmethod
+    def _endpoint(settings: AISettings) -> tuple[str, str]:
+        return "ollama", settings.ollama_base_url
+
+    @staticmethod
+    def _timeout(settings: AISettings) -> float:
+        return max(settings.llm_timeout_seconds, settings.ollama_timeout_seconds)
+
+
+class OpenAICompatibleClient(_OpenAICompatClient):
+    """Any OpenAI-compatible endpoint: LLM_BASE_URL, LLM_API_KEY, LLM_MODEL. The key is optional
+    (local servers such as LM Studio or vLLM need none); a hosted endpoint answers 401 without one."""
+
+    provider = "openai_compatible"
+    needs_key = False
+    text_tool_calls = True
+
+    @staticmethod
+    def _endpoint(settings: AISettings) -> tuple[str, str]:
+        return settings.llm_api_key, settings.llm_base_url

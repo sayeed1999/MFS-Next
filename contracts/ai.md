@@ -1,6 +1,6 @@
 # AI Contract
-- Provider: switchable by env, no code change: `LLM_PROVIDER=openrouter` (default, user decision 2026-12-02), `anthropic`, or `xai` (Grok; alias `grok`; added 2026-12-05, user request). See Provider abstraction.
-- Model: env `LLM_MODEL`; empty means the provider default (`openrouter`: `openrouter/free`, the OpenRouter Free Models Router, user decision 2026-12-03, code default after T-20; `anthropic`: `claude-haiku-4-5`; `xai`: `grok-4.3`). Temperature 0, max_tokens 512. The model must support tool calling.
+- Provider: switchable by env, no code change: `LLM_PROVIDER=openrouter` (default, user decision 2026-12-02), `anthropic`, `xai` (Grok; alias `grok`; added 2026-12-05, user request), `ollama` (local models, no key) or `openai_compatible` (any OpenAI-compatible endpoint; alias `openai`) (both added 2026-12-05, user request). See Provider abstraction.
+- Model: env `LLM_MODEL`; empty means the provider default (`openrouter`: `openrouter/free`, the OpenRouter Free Models Router, user decision 2026-12-03, code default after T-20; `anthropic`: `claude-haiku-4-5`; `xai`: `grok-4.3`; `ollama`: `qwen2.5:7b`; `openai_compatible`: none, `LLM_MODEL` required). Temperature 0, max_tokens 512. The model must support tool calling.
 - Changed: 2026-12-03 user decision (final; supersedes the same-day Nemotron note): OpenRouter model `openrouter/free` (was `google/gemma-4-31b-it:free`, rate-limited upstream (429) on tool calls). The router picks an available free, tool-capable model per request. Trade-off: tool-calling quality varies per call (live smoke: one clear send request got no tool call). Principle 2 and the deterministic confirmation and PIN steps keep this safe; the Interpret node retries round 1 once when it gets no tool call. Tested pinned alternative: `nvidia/nemotron-3-ultra-550b-a55b:free` via `LLM_MODEL`. Code default changed by T-20.
 - Changed: 2026-12-02 vendor-neutral provider layer (user request). Was Anthropic only, env `AI_MODEL`. Built by T-17.
 - Runtime: langgraph (plain, no LangChain) - user decision 2026-12-02. R-IDs and signals: workflow with branching, switching and loops (R-03, R-04, R-06, R-07, R-08); human decision that resumes the run at the same point, confirmation and PIN (R-05); state kept between messages (R-03, R-05); execution that must not be redone on retry (R-05, R-10). One graph (below). The LLM is used in one node only.
@@ -77,15 +77,18 @@
   - Empty `choices` (OpenRouter error body with HTTP 200) -> 502 AI_PROVIDER_ERROR
   - Errors: `openai.APITimeoutError` -> 503 AI_PROVIDER_TIMEOUT; other `openai.APIError` -> 502 AI_PROVIDER_ERROR (includes an upstream model without tool support)
 - Env (read only by `assistant/config.py`, `AISettings`):
-  - `LLM_PROVIDER`: `anthropic | openrouter | xai` (`grok` normalized to `xai`), default `openrouter` (user decision 2026-12-02)
+  - `LLM_PROVIDER`: `anthropic | openrouter | xai | ollama | openai_compatible` (`grok` normalized to `xai`; `openai` and `openai-compatible` to `openai_compatible`), default `openrouter` (user decision 2026-12-02)
   - `LLM_MODEL`: default empty -> provider default above
   - `ANTHROPIC_API_KEY`: default empty; used only when `LLM_PROVIDER=anthropic`
   - `OPENROUTER_API_KEY`: default empty; used only when `LLM_PROVIDER=openrouter`
   - `OPENROUTER_BASE_URL`: default `https://openrouter.ai/api/v1`
   - `XAI_API_KEY`: default empty; used only when `LLM_PROVIDER=xai`
   - `XAI_BASE_URL`: default `https://api.x.ai/v1`. Translation is the same as OpenRouter's (OpenAI-compatible Chat Completions).
+  - `OLLAMA_BASE_URL`: default `http://localhost:11434/v1` (compose: `http://host.docker.internal:11434/v1`). No key. `OLLAMA_TIMEOUT_SECONDS` (default 120) is used when larger than `LLM_TIMEOUT_SECONDS` (model load and CPU inference are slow).
+  - `LLM_BASE_URL`, `LLM_API_KEY`: used only when `LLM_PROVIDER=openai_compatible`. `LLM_BASE_URL` and `LLM_MODEL` are required (startup config error otherwise); the key is optional (local servers need none; a hosted endpoint answers 401 without one).
+  - `ollama` and `openai_compatible` only: when a response has no tool call and its text is JSON naming tool(s) offered in that request (`{"name","arguments"|"parameters"}`, a list of them, in a code fence or `<tool_call>` tags), the adapter returns them as tool calls. Any other text stays text. Small local models often do this. Guardrails still check every call.
   - `LLM_TIMEOUT_SECONDS` (default 20), `LLM_MAX_RETRIES` (default 2). Replace `AI_MODEL`, `AI_TIMEOUT_SECONDS`, `AI_MAX_RETRIES`.
-- Logs: one info line per call with `provider`, `model`, `finish_reason`, `input_tokens`, `output_tokens`, `duration_ms`. Never prompts, messages, arguments, model text, or keys.
+- Logs: one info line per call with `provider`, `model`, `finish_reason`, `input_tokens`, `output_tokens`, `duration_ms`. A failed call logs `exc_type` and, when the provider answered, `status_code` (added 2026-12-05: a bad xAI key showed only `BadRequestError`). Never prompts, messages, arguments, model text, or keys.
 - Adding a provider later: one new adapter file plus one registry entry. No change outside `ai/llm/` and `config.py`.
 
 ## Workflow: assistant_chat

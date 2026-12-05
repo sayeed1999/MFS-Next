@@ -32,10 +32,13 @@ from ai.llm.anthropic_provider import (
 )
 from ai.llm.fake import FakeLLMClient
 from ai.llm.openrouter_provider import (
+    OllamaClient,
+    OpenAICompatibleClient,
     OpenRouterClient,
     XAIClient,
     from_openai_response,
     to_openai_request,
+    tool_calls_from_text,
 )
 from ai.service import ChatEngine
 from config import AISettings
@@ -44,7 +47,9 @@ from logger import JsonFormatter
 ROOT = Path(__file__).resolve().parents[1]
 LOG = logging.getLogger("test.llm")
 CUSTOMER = "c-nadia"
-PROVIDERS = ["anthropic", "openrouter", "xai"]
+KEYED = ["anthropic", "openrouter", "xai"]  # a missing key is a 502 before any SDK call
+PROVIDERS = [*KEYED, "ollama", "openai_compatible"]
+COMPAT_URL = "http://compat.test/v1"
 
 
 def settings(provider: str, key: str = "k-test", **extra: Any) -> AISettings:
@@ -52,8 +57,14 @@ def settings(provider: str, key: str = "k-test", **extra: Any) -> AISettings:
         "anthropic": "anthropic_api_key",
         "openrouter": "openrouter_api_key",
         "xai": "xai_api_key",
+        "ollama": None,
+        "openai_compatible": "llm_api_key",
     }
-    return AISettings(llm_provider=provider, **{keys[provider]: key}, **extra)
+    if provider == "openai_compatible":
+        extra = {"llm_base_url": COMPAT_URL, "llm_model": "compat-model", **extra}
+    if keys[provider]:
+        extra[keys[provider]] = key
+    return AISettings(llm_provider=provider, **extra)
 
 
 # ---------- SDK fixtures: build vendor objects from neutral ones ----------
@@ -184,6 +195,13 @@ def test_factory_selects_adapter_and_default_model() -> None:
     x = get_ai_client(settings("xai"), LOG)
     assert isinstance(x, XAIClient) and x.model == "grok-4.3" and x.provider == "xai"
     assert str(x._client.base_url).rstrip("/") == "https://api.x.ai/v1"
+    ol = get_ai_client(settings("ollama"), LOG)
+    assert isinstance(ol, OllamaClient) and ol.model == "qwen2.5:7b" and ol.provider == "ollama"
+    assert str(ol._client.base_url).rstrip("/") == "http://localhost:11434/v1"
+    assert ol._client.timeout == 120.0  # local models: longer than LLM_TIMEOUT_SECONDS
+    oc = get_ai_client(settings("openai_compatible"), LOG)
+    assert isinstance(oc, OpenAICompatibleClient) and oc.model == "compat-model"
+    assert str(oc._client.base_url).rstrip("/") == COMPAT_URL
     for provider in PROVIDERS:
         assert get_ai_client(settings(provider, llm_model="x/y"), LOG).model == "x/y"
 
@@ -208,6 +226,59 @@ def test_grok_alias_selects_xai(monkeypatch: pytest.MonkeyPatch) -> None:
     assert str(client._client.base_url).rstrip("/") == "http://xai.test/v1"
 
 
+def test_openai_alias_and_generic_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LLM_PROVIDER", " OpenAI ")
+    monkeypatch.setenv("LLM_BASE_URL", "https://api.groq.com/openai/v1")
+    monkeypatch.setenv("LLM_MODEL", "llama-3.3-70b-versatile")
+    monkeypatch.setenv("LLM_API_KEY", "gsk-test")
+    s = AISettings(_env_file=None)
+    assert s.llm_provider == "openai_compatible"
+    client = get_ai_client(s, LOG)
+    assert isinstance(client, OpenAICompatibleClient)
+    assert str(client._client.base_url).rstrip("/") == "https://api.groq.com/openai/v1"
+    assert client.model == "llama-3.3-70b-versatile" and client._client.api_key == "gsk-test"
+
+
+@pytest.mark.parametrize("missing", ["LLM_BASE_URL", "LLM_MODEL"])
+def test_openai_compatible_needs_url_and_model(
+    missing: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LLM_PROVIDER", "openai_compatible")
+    monkeypatch.setenv("LLM_BASE_URL", "http://compat.test/v1")
+    monkeypatch.setenv("LLM_MODEL", "m")
+    monkeypatch.setenv(missing, " ")
+    with pytest.raises(ValidationError) as err:
+        AISettings(_env_file=None)
+    assert missing in str(err.value)
+
+
+def test_ollama_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LLM_PROVIDER", "ollama")
+    monkeypatch.setenv("LLM_MODEL", "")
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://host.docker.internal:11434/v1")
+    monkeypatch.setenv("OLLAMA_TIMEOUT_SECONDS", "300")
+    client = get_ai_client(AISettings(_env_file=None), LOG)
+    assert isinstance(client, OllamaClient) and client.model == "qwen2.5:7b"
+    assert str(client._client.base_url).rstrip("/") == "http://host.docker.internal:11434/v1"
+    assert client._client.timeout == 300.0
+
+
+@pytest.mark.parametrize("provider", ["ollama", "openai_compatible"])
+def test_keyless_provider_app_starts(provider: str, tmp_path: Path) -> None:
+    extra = {"LLM_BASE_URL": COMPAT_URL, "LLM_MODEL": "m"} if provider != "ollama" else {}
+    code = (
+        "from fastapi.testclient import TestClient\n"
+        "import main\n"
+        "with TestClient(main.app) as client:\n"
+        "    assert main.app.state.chat._model.provider == " + repr(provider) + "\n"
+        "    assert client.get('/health').status_code == 200\n"
+        "print('HEALTH_OK')\n"
+    )
+    proc = _run_main(tmp_path, {"LLM_PROVIDER": provider, **extra}, code)
+    assert proc.returncode == 0, proc.stderr
+    assert "HEALTH_OK" in proc.stdout
+
+
 def test_unknown_provider_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LLM_PROVIDER", "gemini")
     with pytest.raises(ValidationError) as err:
@@ -216,7 +287,15 @@ def test_unknown_provider_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _run_main(tmp_path: Path, env_over: dict[str, str], code: str) -> subprocess.CompletedProcess:
-    drop = {"ANTHROPIC_API_KEY", "OPENROUTER_API_KEY", "XAI_API_KEY", "LLM_PROVIDER", "LLM_MODEL"}
+    drop = {
+        "ANTHROPIC_API_KEY",
+        "OPENROUTER_API_KEY",
+        "XAI_API_KEY",
+        "LLM_API_KEY",
+        "LLM_BASE_URL",
+        "LLM_PROVIDER",
+        "LLM_MODEL",
+    }
     env = {k: v for k, v in os.environ.items() if k not in drop}
     env.update({"PYTHONPATH": str(ROOT), "MFS_MCP_URL": "http://127.0.0.1:1/mcp", **env_over})
     return subprocess.run(
@@ -241,7 +320,7 @@ def test_unknown_provider_refuses_to_start(tmp_path: Path) -> None:
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("provider", PROVIDERS)
+@pytest.mark.parametrize("provider", KEYED)
 async def test_missing_key_is_502_without_sdk_call(
     provider: str, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -255,7 +334,7 @@ async def test_missing_key_is_502_without_sdk_call(
     assert record.fields == {"provider": provider}
 
 
-@pytest.mark.parametrize("provider", PROVIDERS)
+@pytest.mark.parametrize("provider", KEYED)
 def test_missing_key_app_still_starts(provider: str, tmp_path: Path) -> None:
     code = (
         "from fastapi.testclient import TestClient\n"
@@ -629,3 +708,94 @@ def test_default_provider_is_openrouter(monkeypatch: pytest.MonkeyPatch) -> None
     assert s.llm_provider == "openrouter"
     client = get_ai_client(s, LOG)
     assert isinstance(client, OpenRouterClient) and client.model == "openrouter/free"
+
+
+# ---------- 12: local models: tool calls written as JSON text ----------
+
+NAMES = {"show_balance", "start_action", "show_help"}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"name": "show_balance", "arguments": {}}',
+        '```json\n{"name": "show_balance", "parameters": {}}\n```',
+        '<tool_call>\n{"name": "show_balance", "arguments": "{}"}\n</tool_call>',
+        '{"type": "function", "function": {"name": "show_balance", "arguments": {}}}',
+    ],
+)
+def test_text_tool_call_recovered(text: str) -> None:
+    calls = tool_calls_from_text(text, NAMES)
+    assert [(c.name, c.arguments) for c in calls] == [("show_balance", {})]
+
+
+def test_text_tool_calls_several_and_rejections() -> None:
+    two = (
+        '[{"name": "show_balance", "arguments": {}}, '
+        '{"name": "start_action", "arguments": {"action": "send_money"}}]'
+    )
+    assert [c.name for c in tool_calls_from_text(two, NAMES)] == ["show_balance", "start_action"]
+    lines = '{"name": "show_balance", "arguments": {}}\n{"name": "show_help", "arguments": {}}'
+    assert len(tool_calls_from_text(lines, NAMES)) == 2
+    for text in (
+        None,
+        "Your balance is 500 taka.",
+        '{"name": "delete_codebase", "arguments": {}}',  # not an offered tool
+        '[{"name": "show_balance"}, {"name": "rm_rf"}]',  # one unknown name: none recovered
+        '{"answer": 42}',
+        "[1, 2]",
+    ):
+        assert tool_calls_from_text(text, NAMES) == []
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("provider", ["ollama", "openai_compatible"])
+async def test_local_text_tool_call_drives_engine(
+    provider: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = get_ai_client(settings(provider), LOG)
+    as_text = openai_sdk(
+        LLMResponse(
+            text='{"name": "show_balance", "arguments": {}}',
+            tool_calls=[],
+            finish_reason="stop",
+            usage=None,
+        )
+    )
+    stub_sdk(client, monkeypatch, [as_text, openai_sdk(resp())])
+    eng = ChatEngine(settings(provider), FakeMfsClient(), client, LOG)
+    conv = await eng.start_conversation(CUSTOMER)
+    reply = await eng.handle_message(conv["conversation_id"], "balance?")
+    assert reply["messages"][0]["card"]["type"] == "balance"
+
+
+@pytest.mark.anyio
+async def test_hosted_providers_keep_text_as_text(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = get_ai_client(settings("openrouter"), LOG)
+    as_text = openai_sdk(
+        LLMResponse(
+            text='{"name": "show_balance", "arguments": {}}',
+            tool_calls=[],
+            finish_reason="stop",
+            usage=None,
+        )
+    )
+    stub_sdk(client, monkeypatch, [as_text])
+    out = await client.chat(system="s", messages=HISTORY, tools=TOOLS)
+    assert out.tool_calls == [] and out.text is not None
+
+
+@pytest.mark.anyio
+async def test_error_log_has_status_code(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    client = get_ai_client(settings("xai"), LOG)
+    bad_key = openai.BadRequestError(
+        "Incorrect API key", response=httpx2.Response(400, request=_REQ), body=None
+    )
+    stub_sdk(client, monkeypatch, [bad_key])
+    with caplog.at_level(logging.ERROR, logger="test.llm"), pytest.raises(ChatError):
+        await client.chat(system="s", messages=HISTORY, tools=TOOLS)
+    record = next(r for r in caplog.records if r.getMessage() == "AI_PROVIDER_ERROR")
+    assert record.fields == {"provider": "xai", "exc_type": "BadRequestError", "status_code": 400}
+    assert "Incorrect API key" not in caplog.text

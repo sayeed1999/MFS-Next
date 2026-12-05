@@ -4,13 +4,21 @@ import logging
 
 from ai.llm.anthropic_provider import AnthropicClient
 from ai.llm.base import LLMClient
-from ai.llm.openrouter_provider import OpenRouterClient, XAIClient
+from ai.llm.openrouter_provider import (
+    OllamaClient,
+    OpenAICompatibleClient,
+    OpenRouterClient,
+    XAIClient,
+    _OpenAICompatClient,
+)
 from config import AISettings
 
-PROVIDERS: dict[str, type[AnthropicClient] | type[OpenRouterClient] | type[XAIClient]] = {
+PROVIDERS: dict[str, type[AnthropicClient] | type[_OpenAICompatClient]] = {
     "anthropic": AnthropicClient,
     "openrouter": OpenRouterClient,
     "xai": XAIClient,
+    "ollama": OllamaClient,
+    "openai_compatible": OpenAICompatibleClient,
 }
 DEFAULT_MODELS: dict[str, str] = {
     "anthropic": "claude-haiku-4-5",
@@ -19,6 +27,10 @@ DEFAULT_MODELS: dict[str, str] = {
     "openrouter": "openrouter/free",
     # xAI Grok: lowest-priced current text model (docs.x.ai, 2026-12-05).
     "xai": "grok-4.3",
+    # Ollama: reliable tool calling at 7B, runs on a 16 GB laptop. `ollama pull qwen2.5:7b`.
+    "ollama": "qwen2.5:7b",
+    # openai_compatible has no default: AISettings requires LLM_MODEL.
+    "openai_compatible": "",
 }
 
 

@@ -34,12 +34,19 @@ services:
       OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
       XAI_API_KEY: ${XAI_API_KEY:-}
       XAI_BASE_URL: ${XAI_BASE_URL:-https://api.x.ai/v1}
+      # Ollama runs on the host, outside compose.
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434/v1}
+      OLLAMA_TIMEOUT_SECONDS: ${OLLAMA_TIMEOUT_SECONDS:-120}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-20}
       LLM_MAX_RETRIES: ${LLM_MAX_RETRIES:-2}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3001}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     ports:
       - "8001:8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"  # Docker on Linux; Docker Desktop and Podman add it anyway
     depends_on:
       mfs:
         condition: service_healthy
