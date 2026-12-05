@@ -46,12 +46,14 @@ XAI_API_KEY=<your key>
 ```mermaid
 flowchart LR
     U([Customer]) --> W["web<br/>Next.js :3000"]
+    U --> P["mobile<br/>Expo app (R-11)"]
+    P -- "REST /v1" --> A
     W -- "REST /v1" --> A["assistant<br/>FastAPI :8000<br/>LangGraph workflow + MCP client"]
     A -- "tool calls" --> L[["LLM: Anthropic, OpenRouter or xAI<br/>(LLM_PROVIDER)<br/>interprets only"]]
     A -- "MCP /mcp<br/>(internal only)" --> M["mfs<br/>Go :8080<br/>MCP server"]
     M --> D[("SQLite ledger<br/>mfs-data volume")]
 ```
-- The browser only talks to `assistant`. `mfs` is not reachable from outside Docker.
+- The browser and the phone app only talk to `assistant`. `mfs` is not reachable from outside Docker.
 - The LLM **never** sees or calls MFS tools. It only picks from 8 safe chat tools. The assistant runs them and calls `mfs` itself.
 - Money lives only in `mfs` (integer poisha). Chat state lives in the `assistant` LangGraph checkpointer (in memory) and is lost on restart.
 

@@ -1,0 +1,2 @@
+# pnpm 11+ reads nodeLinker here; .npmrc keeps it for older pnpm (e.g. EAS build images). Expo needs a flat node_modules.
+nodeLinker: hoisted
