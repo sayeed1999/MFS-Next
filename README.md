@@ -8,7 +8,7 @@ The prototype mockups are deployed in: [MFS-Next](https://sayeed1999.github.io/m
 Pick an LLM provider:
 
 - **OpenRouter** (cloud, free models): get a key at https://openrouter.ai/keys, then `cp .env.example.openrouter .env` and paste the key into `OPENROUTER_API_KEY`.
-- **Ollama** (local, no key): install https://ollama.com, run `ollama pull qwen3:4b`, then `cp .env.example.ollama .env`.
+- **Ollama** (local, no key): install https://ollama.com, run `ollama pull qwen2.5:7b`, then `cp .env.example.ollama .env`.
 - **Anthropic** (cloud, paid): get a key at https://console.anthropic.com, then `cp .env.example .env` and set `LLM_PROVIDER=anthropic`, `LLM_MODEL=claude-haiku-4-5`, `ANTHROPIC_API_KEY=<your key>`.
 - **xAI Grok** (cloud, paid): get a key at https://console.x.ai, then `cp .env.example .env` and set `LLM_PROVIDER=xai`, `LLM_MODEL=grok-4.3`, `XAI_API_KEY=<your key>`.
 
