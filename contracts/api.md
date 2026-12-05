@@ -1,6 +1,8 @@
 # API Contract
 - Base URL: `http://localhost:8001` under Compose (host 8001 -> container 8000); `http://localhost:8000` when the assistant runs outside Compose (`uv run uvicorn`). Service `assistant/`. The web calls only this service.
 - Changed: 2026-12-03 T-06 host ports (8000 and 3000 are taken on the dev host). Paths and shapes unchanged.
+- Phone app (R-11): calls the same endpoints with the same shapes. Base URL from `EXPO_PUBLIC_API_URL`: `http://10.0.2.2:8001` on the Android emulator, `http://<host LAN IP>:8001` on a phone on the same Wi-Fi. Native requests send no CORS preflight, so `CORS_ORIGINS` does not apply to it.
+- Changed: 2026-12-05 R-11 phone app clients. No endpoint, field or error changed.
 - Auth: none (prototype). The caller names the customer with `customer_id`.
 - Content type: application/json
 - Naming: snake_case

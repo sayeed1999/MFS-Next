@@ -10,18 +10,26 @@ The prototype mockups are deployed in: [MFS-Next](https://sayeed1999.github.io/m
 - Services: `web` (host 3001 -> 3000) -> `assistant` (host 8001 -> 8000, FastAPI, LangGraph AI workflow, MCP client) -> `mfs` (internal 8080, Go, SQLite ledger, MCP server). Change the host ports in `compose.yaml`; if you change the assistant port, set `NEXT_PUBLIC_API_URL` and `CORS_ORIGINS` in `.env` to match.
 - Design: `docs/architecture.md`, `contracts/api.md`, `contracts/ai.md`. Tasks: `docs/tasks.md`.
 
+## Phone app (R-11, Android first)
+- A native Expo / React Native app in `mobile/`, the same demo as the web, talking to the same `assistant` API (host port 8001). Not in Compose.
+- Start the stack, then in `mobile/`: copy `.env.example` to `.env` (`EXPO_PUBLIC_API_URL=http://10.0.2.2:8001` for the Android emulator, `http://<your LAN IP>:8001` for a phone on the same Wi-Fi), `pnpm install`, `pnpm expo start`, press `a` or scan the QR code with Expo Go.
+- Installable APK: `pnpm exec eas build -p android --profile preview` (free Expo account). The server address can be changed inside the app.
+- Money moved on the phone shows on the web and the other way round: both use the same `mfs` ledger.
+
 ## How it works
 
 ### Big picture
 ```mermaid
 flowchart LR
     U([Customer]) --> W["web<br/>Next.js :3000"]
+    U --> P["mobile<br/>Expo app (R-11)"]
+    P -- "REST /v1" --> A
     W -- "REST /v1" --> A["assistant<br/>FastAPI :8000<br/>LangGraph workflow + MCP client"]
     A -- "tool calls" --> L[["LLM: Anthropic or OpenRouter<br/>(LLM_PROVIDER)<br/>interprets only"]]
     A -- "MCP /mcp<br/>(internal only)" --> M["mfs<br/>Go :8080<br/>MCP server"]
     M --> D[("SQLite ledger<br/>mfs-data volume")]
 ```
-- The browser only talks to `assistant`. `mfs` is not reachable from outside Docker.
+- The browser and the phone app only talk to `assistant`. `mfs` is not reachable from outside Docker.
 - The LLM **never** sees or calls MFS tools. It only picks from 8 safe chat tools. The assistant runs them and calls `mfs` itself.
 - Money lives only in `mfs` (integer poisha). Chat state lives in the `assistant` LangGraph checkpointer (in memory) and is lost on restart.
 

@@ -1,0 +1,57 @@
+[2026-12-05T12:00:00+06:00] [product-owner] [prompt]
+Project: /Users/sayeed_1999/Dev/mfs-next. Update the existing PRD (docs/prd.md) and stories (docs/stories/R-NN.md).
+
+User request: lock in the requirement for a mobile device as well. Add exactly ONE new story (next number, R-11) that adds a mobile app (phone) as a platform alongside the existing web prototype. Mark it [MVP] [MUST] [APPROVED] (user has approved it).
+
+Context / decisions already made with the user:
+- The mobile app is React Native with Expo (Android-first, iOS from the same codebase, store builds via EAS). Not a wrapped web app (no Capacitor/WebView).
+- The existing web (Next.js) prototype stays as is.
+- The mobile app delivers the same journeys and stories R-01..R-10 against the same backend/API contract; no new business features.
+- Keep scope tight: no biometrics, push, contacts, voice etc. unless you list them as out of scope / future.
+
+Changes:
+- PRD overview Platform: web + mobile (Android first, iOS supported).
+- Add R-11 to the story list and write docs/stories/R-11.md with clear acceptance criteria (app installs and runs on an Android phone/emulator, customer picker, chat with all 4 actions, PIN confirm, balance/history, auto-approve settings — parity with web; talks to same backend; works on small screens; keyboard doesn't hide composer; etc.).
+- Add a journey if useful (e.g., J-06 run J-01 on the phone).
+- Update Out of scope for mobile-specific items deferred (biometrics, push, contacts picker, store publishing if appropriate — state store submission as deferred unless needed).
+Do not change other stories' meaning. Report what you changed.
+
+[2026-12-05T12:30:00+06:00] [architect] [prompt]
+Project: /Users/sayeed_1999/Dev/mfs-next. The architecture already exists (docs/architecture.md, contracts/api.md, contracts/ai.md, docs/tasks.md, docs/tasks/T-NN.md) for the web prototype (Next.js in web/, Go mfs/ ledger+MCP server, Python assistant/). All existing tasks are implemented.
+
+New: R-11 (docs/stories/R-11.md, APPROVED, MVP) adds a phone app platform (Android first, iOS from same codebase). PRD updated (docs/prd.md, J-06). The user's stack direction is in prompt_log/2026_12_05.txt: React Native with Expo (Expo Router, EAS builds), NOT a wrapped web app (no Capacitor/WebView). The web app stays as is. Backend and contracts should be reused unchanged where possible.
+
+User instructions: do NOT involve ui-ux-designer; there are no new design files — the mobile app mirrors the existing web screens in design/ and the existing web/src components. Finalize the architecture for the mobile app:
+- Update docs/architecture.md: mobile root (e.g. mobile/), Expo stack/tooling (TypeScript, Expo Router, styling choice e.g. NativeWind, pnpm or npm), config (API base URL for emulator/device, e.g. 10.0.2.2 on Android emulator / LAN IP), how session/current customer persists, sharing of lib code with web (copy vs shared package — pick the simplest), how it runs (Expo Go / dev build; not in docker compose unless sensible), CORS/network implications for backend.
+- Update contracts/api.md only if the mobile app genuinely needs something (e.g., CORS not relevant for native; base URL); avoid backend changes otherwise.
+- Add new task specs (next T-NN numbers) in docs/tasks/ and the index docs/tasks.md for the mobile work, owned by frontend-engineer (and devops-engineer/backend if really needed), with precise acceptance mapped to R-11.
+Since the user already confirmed the stack (Expo/React Native), don't re-ask it; only ask the user if something is genuinely undecided. Report what you changed.
+
+[2026-12-05T15:04:00+06:00] [frontend-engineer] [prompt]
+Project: /Users/sayeed_1999/Dev/mfs-next. Implement task T-21 (docs/tasks/T-21.md) — the Expo React Native mobile foundation in mobile/ — exactly per the spec, docs/architecture.md, contracts/api.md, mobile/AGENTS.md, and design/. Run the lint and typecheck the spec requires and make them pass. Do not commit. If something needs the user (e.g. an account login), report it as a blocker rather than guessing. Report your RESULT block, files created, and check output.
+
+[2026-12-05T15:15:10+06:00] [frontend-engineer] [prompt]
+Project: /Users/sayeed_1999/Dev/mfs-next. Implement task T-22 (docs/tasks/T-22.md) — customer picker, settings and consent in the Expo app in mobile/ — per the spec, docs/architecture.md, contracts/api.md, mobile/AGENTS.md, design/ and the matching web/src components. T-21 (foundation) is built in mobile/ but marked blocked only because no Android emulator image is installed yet; build on it as is. Note pnpm hoisting is set via mobile/pnpm-workspace.yaml and Tailwind is pinned to v3 for NativeWind.
+
+On-device checks can't run (no emulator): verify what you can with lint, tsc, expo-doctor, `pnpm exec expo export --platform android`, and Node runs of lib code against the running stack on localhost:8001 if useful. Mark on-device acceptance lines NOT VERIFIED, and set the task status to `built` in docs/tasks.md if everything else passes (note in the row that on-device checks are pending the emulator). Do not commit. Report your RESULT block concisely.
+
+[2026-12-05T15:19:17+06:00] [frontend-engineer] [prompt]
+Project: /Users/sayeed_1999/Dev/mfs-next. Implement task T-23 (docs/tasks/T-23.md) — chat shell, keyboard handling, welcome, balance, history, help — in the Expo app in mobile/, per the spec, docs/architecture.md, contracts/api.md, mobile/AGENTS.md, design/ and the matching web/src components. T-21 and T-22 are built in mobile/ (picker, settings, header, Unreachable, API client, session). pnpm hoisting is via mobile/pnpm-workspace.yaml; Tailwind is pinned to v3 for NativeWind.
+
+No Android emulator is available: verify with lint, tsc, expo-doctor, `pnpm exec expo export --platform android`, and live Node calls against the running stack on localhost:8001 where useful (do NOT call POST /v1/demo/reset; don't leave demo data changed). Mark on-device acceptance lines NOT VERIFIED, and set the task to `built` in docs/tasks.md if everything else passes (note on-device checks pending). Design the chat so later tasks (T-24 send money, T-25 cash out/recharge, T-26 PIN/processing/receipt) can plug card types into a registry. Do not commit. Report your RESULT block concisely.
+
+[2026-12-05T15:23:29+06:00] [frontend-engineer] [prompt]
+Project: /Users/sayeed_1999/Dev/mfs-next. Implement task T-24 (docs/tasks/T-24.md) — send money collection and confirm — in the Expo app in mobile/, per the spec, docs/architecture.md, contracts/api.md, mobile/AGENTS.md, design/ and the matching web/src components. T-21..T-23 are built in mobile/. Extension points from T-23: mobile/src/components/cards/registry.ts (same keys as web registry; add entries), ChatScreen's Entry union/renderEntry, SuggestionChips renderChip, apply() comment for T-26 header-balance delay. Solid colours instead of gradients; icons drawn with Views/glyphs (no SVG/gradient libs). pnpm hoisting via mobile/pnpm-workspace.yaml; Tailwind pinned v3.
+
+No Android emulator: verify with lint, tsc, expo-doctor, `pnpm exec expo export --platform android`, and live Node calls against localhost:8001 where useful. Do NOT call POST /v1/demo/reset and do not complete a real PIN-confirmed transaction on the running stack (stop at the confirm/PIN request step, or cancel). Mark on-device lines NOT VERIFIED; set T-24 to `built` in docs/tasks.md if everything else passes (note on-device pending). Leave clean extension points for T-25 (cash out/recharge) and T-26 (PIN/processing/receipt). Do not commit. Report your RESULT block concisely.
+
+[2026-12-05T15:27:48+06:00] [frontend-engineer] [prompt]
+Project: /Users/sayeed_1999/Dev/mfs-next. Implement task T-25 (docs/tasks/T-25.md) — cash out and mobile recharge — in the Expo app in mobile/, per the spec, docs/architecture.md, contracts/api.md, mobile/AGENTS.md, design/ and the matching web/src components. T-21..T-24 are built. Extension points from T-24: SummaryCard already has cash_out and mobile_recharge variants; CancelledCard has per-action text; agent rows plug into SuggestionChips via renderChip in ChatScreen; registry at mobile/src/components/cards/registry.ts. Solid colours, Views/glyph icons, no SVG/gradient libs.
+
+No Android emulator: verify with lint, tsc, expo-doctor, `pnpm exec expo export --platform android`, and live Node calls against localhost:8001 where useful. The backend AI (free model) is nondeterministic; retry a live call once or twice before concluding a failure, and note flakiness rather than chasing it. Do NOT call POST /v1/demo/reset and do not complete a PIN-confirmed transaction (stop at summary, or cancel). Mark on-device lines NOT VERIFIED; set T-25 to `built` in docs/tasks.md if everything else passes. Do not commit. Report your RESULT block concisely.
+
+[2026-12-05T15:31:48+06:00] [frontend-engineer] [prompt]
+Project: /Users/sayeed_1999/Dev/mfs-next. Implement task T-26 (docs/tasks/T-26.md) — hidden PIN entry, processing, receipt, safe retry (409 NO_PENDING_PIN handling), header-balance delay until receipt, phone-to-web balance check — in the Expo app in mobile/, per the spec, docs/architecture.md, contracts/api.md, mobile/AGENTS.md, design/ and the matching web/src components (PinSheet, PinRequestCard, ProcessingCard, ReceiptCard, ReceiptChips, processing.ts). T-21..T-25 are built. Extension points: register pin_request, processing, receipt in mobile/src/components/cards/registry.ts; ChatScreen apply() has comments where processingSeconds and the header-balance delay go; add a "pin" entry kind to the Entry union. Solid colours, Views/glyph icons, no SVG/gradient libs.
+
+No Android emulator: verify with lint, tsc, expo-doctor, `pnpm exec expo export --platform android`, and live Node calls against localhost:8001. The backend AI is a nondeterministic free model; retry once or twice before concluding a failure. Demo money is pretend, so to verify the PIN/receipt path you MAY complete at most 2 small transactions (e.g. ৳10 send money between demo customers) and one wrong-PIN check; record exactly which ones you ran and the balances before/after. Do NOT call POST /v1/demo/reset and leave auto-approve settings as you found them. Mark on-device lines NOT VERIFIED; set T-26 to `built` in docs/tasks.md if everything else passes. Do not commit. Report your RESULT block concisely.
+
