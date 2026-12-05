@@ -28,7 +28,7 @@ Target: prototype
 - Mobile: none (PRD platform: web).
 - Database: SQLite (`modernc.org/sqlite`) in `mfs/`, file in the `mfs-data` named volume. sqlc + golang-migrate.
 - Auth: none (prototype). Demo PIN 12345 per customer, checked by `mfs/`.
-- AI provider: switchable, `LLM_PROVIDER=openrouter` (default, `openai` SDK with `base_url`, model `openrouter/free` (OpenRouter Free Models Router; the free model varies per request), via `LLM_MODEL` and, after T-20, the code default (Changed: 2026-12-03, see section 1)) or `anthropic` (`anthropic` SDK, `claude-haiku-4-5`); `LLM_MODEL` overrides. One factory `get_ai_client()` in `assistant/ai/llm/`; details in `contracts/ai.md`, Provider abstraction.
+- AI provider: switchable, `LLM_PROVIDER=openrouter` (default, `openai` SDK with `base_url`, model `openrouter/free` (OpenRouter Free Models Router; the free model varies per request), via `LLM_MODEL` and, after T-20, the code default (Changed: 2026-12-03, see section 1)) or `anthropic` (`anthropic` SDK, `claude-haiku-4-5`) or `xai` (Grok, `openai` SDK with `base_url` `https://api.x.ai/v1`, `grok-4.3`; Changed: 2026-12-05 user request); `LLM_MODEL` overrides. One factory `get_ai_client()` in `assistant/ai/llm/`; details in `contracts/ai.md`, Provider abstraction.
 - AI runtime: langgraph (plain, no LangChain) - R-03, R-04, R-05, R-06, R-07, R-08, R-10 (user decision 2026-12-02). Python backend, so `assistant/` stays FastAPI. Packages: `langgraph` (includes the in-memory checkpointer). Details: `contracts/ai.md`, Workflow graph.
 - Containers and hosting: Docker Compose, local only.
 
@@ -49,7 +49,7 @@ assistant/                 # Python, FastAPI, port 8000, no database
   conversations/           # router.py, service.py, schemas.py (chat, PIN)
   ai/                      # service.py (ChatEngine), tools, guardrails, prompts, replies, store (registry)
     graph/                 # state.py, deps.py, builder.py, routing.py, checkpoint.py, pin_vault.py, nodes_input.py, nodes_read.py, nodes_action.py, nodes_pay.py
-    llm/                   # types.py, base.py (LLMClient), factory.py (get_ai_client), anthropic_provider.py, openrouter_provider.py, fake.py
+    llm/                   # types.py, base.py (LLMClient), factory.py (get_ai_client), anthropic_provider.py, openrouter_provider.py (OpenRouter + xAI), fake.py
   mcp-client/              # uv workspace member, src/mcp_client/: client.py, http.py, fake.py
   tests/  pyproject.toml  uv.lock  Dockerfile  .env.example  README.md
 mfs/                       # Go, Echo v5, port 8080, internal only
@@ -112,7 +112,7 @@ compose.yaml  docs/  contracts/  tests/
 ## 11. Runtime services
 - One `compose.yaml` at the repo root starts every service.
 - mfs: build `mfs/` - port 8080, internal only (not published) - env: DATABASE_URL (`file:/data/mfs.db`), SEED_MODE (`demo`), PORT, LOG_LEVEL - volume `mfs-data:/data` - health: GET /health - start: `migrate`, `seed` (only when the database is empty), `serve`.
-- assistant: build `assistant/` - container port 8000, host 8001 (`8001:8000`) - env: MFS_MCP_URL (`http://mfs:8080/mcp`), LLM_PROVIDER, LLM_MODEL, ANTHROPIC_API_KEY, OPENROUTER_API_KEY, OPENROUTER_BASE_URL, LLM_TIMEOUT_SECONDS, LLM_MAX_RETRIES, CORS_ORIGINS (default `http://localhost:3001`), LOG_LEVEL - health: GET /health - start: `uvicorn main:app --host 0.0.0.0 --port 8000 --workers 1` - depends on mfs healthy.
+- assistant: build `assistant/` - container port 8000, host 8001 (`8001:8000`) - env: MFS_MCP_URL (`http://mfs:8080/mcp`), LLM_PROVIDER, LLM_MODEL, ANTHROPIC_API_KEY, OPENROUTER_API_KEY, OPENROUTER_BASE_URL, XAI_API_KEY, XAI_BASE_URL, LLM_TIMEOUT_SECONDS, LLM_MAX_RETRIES, CORS_ORIGINS (default `http://localhost:3001`), LOG_LEVEL - health: GET /health - start: `uvicorn main:app --host 0.0.0.0 --port 8000 --workers 1` - depends on mfs healthy.
 - web: build `web/` - container port 3000, host 3001 (`3001:3000`) - build arg: NEXT_PUBLIC_API_URL (default `http://localhost:8001`, baked in at build time) - health: GET / - depends on assistant healthy. Open http://localhost:3001.
 - Host ports: Changed: 2026-12-03 (T-06) host 3000 and 8000 are used by another project on the dev host, so web is 3001 and assistant 8001; mfs is not published. To change a host port edit `compose.yaml`; changing the assistant port also needs `NEXT_PUBLIC_API_URL` and `CORS_ORIGINS` in the root `.env`, then a rebuild of web.
 - Compose build contexts are `./mfs`, `./assistant`, `./web` (mixed languages, no shared code). Secrets come from a root `.env` (gitignored; `.env.example` committed), not from `assistant/.env`.

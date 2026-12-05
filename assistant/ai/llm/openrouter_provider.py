@@ -1,4 +1,5 @@
-"""OpenRouter adapter (OpenAI-compatible Chat Completions). The only module importing `openai`."""
+"""OpenAI-compatible Chat Completions adapters: OpenRouter and xAI (Grok).
+The only module importing `openai`."""
 
 import json
 import logging
@@ -29,7 +30,6 @@ from ai.llm.types import (
 )
 from config import AISettings
 
-PROVIDER = "openrouter"
 _FINISH: dict[str, FinishReason] = {
     "stop": "stop",
     "tool_calls": "tool_calls",
@@ -97,7 +97,7 @@ def _arguments(raw: Any) -> dict[str, Any]:
 
 
 def from_openai_response(resp: Any) -> LLMResponse:
-    """Raises ChatError 502 when `choices` is empty (OpenRouter error body with HTTP 200)."""
+    """Raises ChatError 502 when `choices` is empty (error body with HTTP 200)."""
     choices = getattr(resp, "choices", None)
     if not choices:
         raise provider_error()
@@ -121,22 +121,27 @@ def from_openai_response(resp: Any) -> LLMResponse:
     )
 
 
-class OpenRouterClient:
-    """Timeout and retries come from AISettings. No identifying headers are sent.
-    `settings.llm_model` is resolved by the factory."""
+class _OpenAICompatClient:
+    """Shared adapter for OpenAI-compatible providers. Timeout and retries come from
+    AISettings. No identifying headers are sent. `settings.llm_model` is resolved by the factory."""
 
-    provider = PROVIDER
+    provider: str
 
     def __init__(self, settings: AISettings, logger: logging.Logger) -> None:
+        api_key, base_url = self._endpoint(settings)
         self.model = settings.llm_model
-        self._has_key = bool(settings.openrouter_api_key.strip())
+        self._has_key = bool(api_key.strip())
         self._log = logger
         self._client = openai.AsyncOpenAI(
-            base_url=settings.openrouter_base_url,
-            api_key=settings.openrouter_api_key or "missing",
+            base_url=base_url,
+            api_key=api_key or "missing",
             timeout=settings.llm_timeout_seconds,
             max_retries=settings.llm_max_retries,
         )
+
+    @staticmethod
+    def _endpoint(settings: AISettings) -> tuple[str, str]:
+        raise NotImplementedError
 
     async def chat(
         self,
@@ -148,8 +153,9 @@ class OpenRouterClient:
         max_tokens: int = MAX_TOKENS,
         temperature: float = TEMPERATURE,
     ) -> LLMResponse:
+        provider = self.provider
         if not self._has_key:
-            raise missing_key(self._log, PROVIDER)
+            raise missing_key(self._log, provider)
         request = to_openai_request(system, messages, tools, tool_choice)
         started = time.perf_counter()
         try:
@@ -157,13 +163,31 @@ class OpenRouterClient:
                 model=self.model, max_tokens=max_tokens, temperature=temperature, **request
             )
         except openai.APITimeoutError as exc:
-            failed(self._log, PROVIDER, "AI_PROVIDER_TIMEOUT", exc)
+            failed(self._log, provider, "AI_PROVIDER_TIMEOUT", exc)
             raise provider_timeout() from None
         except openai.APIError as exc:
-            failed(self._log, PROVIDER, "AI_PROVIDER_ERROR", exc)
+            failed(self._log, provider, "AI_PROVIDER_ERROR", exc)
             raise provider_error() from None
         if not getattr(resp, "choices", None):
-            failed(self._log, PROVIDER, "AI_PROVIDER_ERROR empty choices", None)
+            failed(self._log, provider, "AI_PROVIDER_ERROR empty choices", None)
         response = from_openai_response(resp)
-        log_call(self._log, PROVIDER, self.model, response, started)
+        log_call(self._log, provider, self.model, response, started)
         return response
+
+
+class OpenRouterClient(_OpenAICompatClient):
+    provider = "openrouter"
+
+    @staticmethod
+    def _endpoint(settings: AISettings) -> tuple[str, str]:
+        return settings.openrouter_api_key, settings.openrouter_base_url
+
+
+class XAIClient(_OpenAICompatClient):
+    """xAI Grok via its OpenAI-compatible endpoint."""
+
+    provider = "xai"
+
+    @staticmethod
+    def _endpoint(settings: AISettings) -> tuple[str, str]:
+        return settings.xai_api_key, settings.xai_base_url

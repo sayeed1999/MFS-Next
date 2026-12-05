@@ -33,6 +33,7 @@ from ai.llm.anthropic_provider import (
 from ai.llm.fake import FakeLLMClient
 from ai.llm.openrouter_provider import (
     OpenRouterClient,
+    XAIClient,
     from_openai_response,
     to_openai_request,
 )
@@ -43,11 +44,15 @@ from logger import JsonFormatter
 ROOT = Path(__file__).resolve().parents[1]
 LOG = logging.getLogger("test.llm")
 CUSTOMER = "c-nadia"
-PROVIDERS = ["anthropic", "openrouter"]
+PROVIDERS = ["anthropic", "openrouter", "xai"]
 
 
 def settings(provider: str, key: str = "k-test", **extra: Any) -> AISettings:
-    keys = {"anthropic": "anthropic_api_key", "openrouter": "openrouter_api_key"}
+    keys = {
+        "anthropic": "anthropic_api_key",
+        "openrouter": "openrouter_api_key",
+        "xai": "xai_api_key",
+    }
     return AISettings(llm_provider=provider, **{keys[provider]: key}, **extra)
 
 
@@ -176,6 +181,9 @@ def test_factory_selects_adapter_and_default_model() -> None:
     assert str(o._client.base_url).rstrip("/") == "https://openrouter.ai/api/v1"
     headers = {h.lower() for h in o._client.default_headers}
     assert "http-referer" not in headers and "x-title" not in headers
+    x = get_ai_client(settings("xai"), LOG)
+    assert isinstance(x, XAIClient) and x.model == "grok-4.3" and x.provider == "xai"
+    assert str(x._client.base_url).rstrip("/") == "https://api.x.ai/v1"
     for provider in PROVIDERS:
         assert get_ai_client(settings(provider, llm_model="x/y"), LOG).model == "x/y"
 
@@ -190,6 +198,16 @@ def test_provider_env_trimmed_and_lowercased(monkeypatch: pytest.MonkeyPatch) ->
     assert str(client._client.base_url).rstrip("/") == "http://router.test/api/v1"
 
 
+def test_grok_alias_selects_xai(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LLM_PROVIDER", " Grok ")
+    monkeypatch.setenv("XAI_BASE_URL", "http://xai.test/v1")
+    s = AISettings()
+    assert s.llm_provider == "xai"
+    client = get_ai_client(s, LOG)
+    assert isinstance(client, XAIClient)
+    assert str(client._client.base_url).rstrip("/") == "http://xai.test/v1"
+
+
 def test_unknown_provider_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LLM_PROVIDER", "gemini")
     with pytest.raises(ValidationError) as err:
@@ -198,7 +216,7 @@ def test_unknown_provider_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _run_main(tmp_path: Path, env_over: dict[str, str], code: str) -> subprocess.CompletedProcess:
-    drop = {"ANTHROPIC_API_KEY", "OPENROUTER_API_KEY", "LLM_PROVIDER", "LLM_MODEL"}
+    drop = {"ANTHROPIC_API_KEY", "OPENROUTER_API_KEY", "XAI_API_KEY", "LLM_PROVIDER", "LLM_MODEL"}
     env = {k: v for k, v in os.environ.items() if k not in drop}
     env.update({"PYTHONPATH": str(ROOT), "MFS_MCP_URL": "http://127.0.0.1:1/mcp", **env_over})
     return subprocess.run(

@@ -49,18 +49,23 @@ class AISettings(BaseSettings):
 
     model_config = _common
 
-    llm_provider: Literal["anthropic", "openrouter"] = Field(default="openrouter")
+    llm_provider: Literal["anthropic", "openrouter", "xai"] = Field(default="openrouter")
     llm_model: str = Field(default="")
     anthropic_api_key: str = Field(default="", repr=False)
     openrouter_api_key: str = Field(default="", repr=False)
     openrouter_base_url: str = Field(default="https://openrouter.ai/api/v1")
+    xai_api_key: str = Field(default="", repr=False)
+    xai_base_url: str = Field(default="https://api.x.ai/v1")
     llm_timeout_seconds: float = Field(default=20.0)
     llm_max_retries: int = Field(default=2)
 
     @field_validator("llm_provider", mode="before")
     @classmethod
     def _normalize_provider(cls, value: Any) -> Any:
-        return value.strip().lower() if isinstance(value, str) else value
+        if not isinstance(value, str):
+            return value
+        value = value.strip().lower()
+        return "xai" if value == "grok" else value  # "grok" is an accepted alias
 
 
 class Settings:

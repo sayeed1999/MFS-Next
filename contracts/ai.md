@@ -1,6 +1,6 @@
 # AI Contract
-- Provider: switchable by env, no code change: `LLM_PROVIDER=openrouter` (default, user decision 2026-12-02) or `anthropic`. See Provider abstraction.
-- Model: env `LLM_MODEL`; empty means the provider default (`openrouter`: `openrouter/free`, the OpenRouter Free Models Router, user decision 2026-12-03, code default after T-20; `anthropic`: `claude-haiku-4-5`). Temperature 0, max_tokens 512. The model must support tool calling.
+- Provider: switchable by env, no code change: `LLM_PROVIDER=openrouter` (default, user decision 2026-12-02), `anthropic`, or `xai` (Grok; alias `grok`; added 2026-12-05, user request). See Provider abstraction.
+- Model: env `LLM_MODEL`; empty means the provider default (`openrouter`: `openrouter/free`, the OpenRouter Free Models Router, user decision 2026-12-03, code default after T-20; `anthropic`: `claude-haiku-4-5`; `xai`: `grok-4.3`). Temperature 0, max_tokens 512. The model must support tool calling.
 - Changed: 2026-12-03 user decision (final; supersedes the same-day Nemotron note): OpenRouter model `openrouter/free` (was `google/gemma-4-31b-it:free`, rate-limited upstream (429) on tool calls). The router picks an available free, tool-capable model per request. Trade-off: tool-calling quality varies per call (live smoke: one clear send request got no tool call). Principle 2 and the deterministic confirmation and PIN steps keep this safe; the Interpret node retries round 1 once when it gets no tool call. Tested pinned alternative: `nvidia/nemotron-3-ultra-550b-a55b:free` via `LLM_MODEL`. Code default changed by T-20.
 - Changed: 2026-12-02 vendor-neutral provider layer (user request). Was Anthropic only, env `AI_MODEL`. Built by T-17.
 - Runtime: langgraph (plain, no LangChain) - user decision 2026-12-02. R-IDs and signals: workflow with branching, switching and loops (R-03, R-04, R-06, R-07, R-08); human decision that resumes the run at the same point, confirmation and PIN (R-05); state kept between messages (R-03, R-05); execution that must not be redone on retry (R-05, R-10). One graph (below). The LLM is used in one node only.
@@ -49,8 +49,8 @@
 ## Provider abstraction (`assistant/ai/llm/`)
 - Why: no vendor lock. Every module outside `ai/llm/` uses only the neutral types below. Switching provider is an env change and a restart.
 - Strategy: one adapter class per provider, all implementing `LLMClient`. One factory picks the adapter.
-- Factory: `get_ai_client(settings: AISettings, logger: logging.Logger) -> LLMClient` in `ai/llm/factory.py`. A registry `{"anthropic": AnthropicClient, "openrouter": OpenRouterClient}` keyed by `LLM_PROVIDER` (lower-cased, trimmed). Called once in `main.py`. An unknown provider fails at startup (config validation). A missing key for the chosen provider does not fail startup; each `chat` call then raises 502 AI_PROVIDER_ERROR ("assistant unavailable").
-- Imports: only `ai/llm/anthropic_provider.py` imports `anthropic`; only `ai/llm/openrouter_provider.py` imports `openai`. Vendor types and errors never leave those files.
+- Factory: `get_ai_client(settings: AISettings, logger: logging.Logger) -> LLMClient` in `ai/llm/factory.py`. A registry `{"anthropic": AnthropicClient, "openrouter": OpenRouterClient, "xai": XAIClient}` keyed by `LLM_PROVIDER` (lower-cased, trimmed). Called once in `main.py`. An unknown provider fails at startup (config validation). A missing key for the chosen provider does not fail startup; each `chat` call then raises 502 AI_PROVIDER_ERROR ("assistant unavailable").
+- Imports: only `ai/llm/anthropic_provider.py` imports `anthropic`; only `ai/llm/openrouter_provider.py` imports `openai` (it holds both OpenAI-compatible adapters, OpenRouter and xAI). Vendor types and errors never leave those files.
 - Neutral types (`ai/llm/types.py`, frozen dataclasses):
   - `ToolSpec(name: str, description: str, parameters: dict)`: `parameters` is a JSON Schema object.
   - `ToolCall(id: str, name: str, arguments: dict)`
@@ -77,11 +77,13 @@
   - Empty `choices` (OpenRouter error body with HTTP 200) -> 502 AI_PROVIDER_ERROR
   - Errors: `openai.APITimeoutError` -> 503 AI_PROVIDER_TIMEOUT; other `openai.APIError` -> 502 AI_PROVIDER_ERROR (includes an upstream model without tool support)
 - Env (read only by `assistant/config.py`, `AISettings`):
-  - `LLM_PROVIDER`: `anthropic | openrouter`, default `openrouter` (user decision 2026-12-02)
+  - `LLM_PROVIDER`: `anthropic | openrouter | xai` (`grok` normalized to `xai`), default `openrouter` (user decision 2026-12-02)
   - `LLM_MODEL`: default empty -> provider default above
   - `ANTHROPIC_API_KEY`: default empty; used only when `LLM_PROVIDER=anthropic`
   - `OPENROUTER_API_KEY`: default empty; used only when `LLM_PROVIDER=openrouter`
   - `OPENROUTER_BASE_URL`: default `https://openrouter.ai/api/v1`
+  - `XAI_API_KEY`: default empty; used only when `LLM_PROVIDER=xai`
+  - `XAI_BASE_URL`: default `https://api.x.ai/v1`. Translation is the same as OpenRouter's (OpenAI-compatible Chat Completions).
   - `LLM_TIMEOUT_SECONDS` (default 20), `LLM_MAX_RETRIES` (default 2). Replace `AI_MODEL`, `AI_TIMEOUT_SECONDS`, `AI_MAX_RETRIES`.
 - Logs: one info line per call with `provider`, `model`, `finish_reason`, `input_tokens`, `output_tokens`, `duration_ms`. Never prompts, messages, arguments, model text, or keys.
 - Adding a provider later: one new adapter file plus one registry entry. No change outside `ai/llm/` and `config.py`.

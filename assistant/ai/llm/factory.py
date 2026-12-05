@@ -4,18 +4,21 @@ import logging
 
 from ai.llm.anthropic_provider import AnthropicClient
 from ai.llm.base import LLMClient
-from ai.llm.openrouter_provider import OpenRouterClient
+from ai.llm.openrouter_provider import OpenRouterClient, XAIClient
 from config import AISettings
 
-PROVIDERS: dict[str, type[AnthropicClient] | type[OpenRouterClient]] = {
+PROVIDERS: dict[str, type[AnthropicClient] | type[OpenRouterClient] | type[XAIClient]] = {
     "anthropic": AnthropicClient,
     "openrouter": OpenRouterClient,
+    "xai": XAIClient,
 }
 DEFAULT_MODELS: dict[str, str] = {
     "anthropic": "claude-haiku-4-5",
     # OpenRouter Free Models Router: picks an available free, tool-capable model per request
     # (user decision 2026-12-03).
     "openrouter": "openrouter/free",
+    # xAI Grok: lowest-priced current text model (docs.x.ai, 2026-12-05).
+    "xai": "grok-4.3",
 }
 
 

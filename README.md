@@ -5,10 +5,40 @@ The project is developed using: [aidlc-agent-crew](https://github.com/sayeed1999
 The prototype mockups are deployed in: [MFS-Next](https://sayeed1999.github.io/mfs-next/index.html)
 
 ## Run locally (prototype, no real money)
-- Copy `.env.example` to `.env`. Pick the AI provider with `LLM_PROVIDER`: `openrouter` (default, user decision; model `openrouter/free`, OpenRouter's Free Models Router, which picks a free tool-capable model per request; quality varies per message, so set `LLM_MODEL=nvidia/nemotron-3-ultra-550b-a55b:free` to pin a tested model) or `anthropic`, and set its key (`OPENROUTER_API_KEY` or `ANTHROPIC_API_KEY`). No code change is needed to switch (T-17). Free OpenRouter models have tight rate limits and may log prompts.
+- Copy `.env.example` to `.env` and pick the AI provider (see [Choosing the AI provider](#choosing-the-ai-provider)).
 - `podman compose up --build` (or `docker compose up --build`), then open http://localhost:3001. Stop with `podman compose down` (the ledger stays in the `mfs-data` volume).
 - Services: `web` (host 3001 -> 3000) -> `assistant` (host 8001 -> 8000, FastAPI, LangGraph AI workflow, MCP client) -> `mfs` (internal 8080, Go, SQLite ledger, MCP server). Change the host ports in `compose.yaml`; if you change the assistant port, set `NEXT_PUBLIC_API_URL` and `CORS_ORIGINS` in `.env` to match.
 - Design: `docs/architecture.md`, `contracts/api.md`, `contracts/ai.md`. Tasks: `docs/tasks.md`.
+
+## Choosing the AI provider
+Set these in the root `.env`, then restart the stack. Switching needs no code change (T-17). Only the key of the selected provider is used; with no key, chat replies "assistant unavailable".
+
+| Provider | `LLM_PROVIDER` | `LLM_MODEL` (empty = default) | Key |
+|---|---|---|---|
+| OpenRouter (default) | `openrouter` | `openrouter/free` | `OPENROUTER_API_KEY` |
+| Anthropic | `anthropic` | `claude-haiku-4-5` | `ANTHROPIC_API_KEY` |
+| xAI Grok | `xai` (or `grok`) | `grok-4.3` | `XAI_API_KEY` |
+
+Example, Grok:
+```
+LLM_PROVIDER=xai
+LLM_MODEL=grok-4.3
+XAI_API_KEY=<your key>
+```
+
+- The model must support tool calling.
+- OpenRouter: `openrouter/free` picks a free tool-capable model per request, so quality varies per message; set `LLM_MODEL=nvidia/nemotron-3-ultra-550b-a55b:free` to pin a tested model. Free models have tight rate limits and may log prompts.
+- Grok: `grok-4.3` is tied for the cheapest current Grok text model. If the assistant often replies "Sorry, I didn't get that", try `grok-4.20-0309-non-reasoning` (same price) or `grok-4.7` (stronger, costs more). `XAI_BASE_URL` defaults to `https://api.x.ai/v1`.
+- Check a provider before using the app (one live tool-calling request; prints PASS or FAIL):
+  ```
+  cd assistant && uv run --env-file ../.env python -m scripts.llm_smoke
+  ```
+
+## Phone app (R-11, Android first)
+- A native Expo / React Native app in `mobile/`, the same demo as the web, talking to the same `assistant` API (host port 8001). Not in Compose.
+- Start the stack, then in `mobile/`: copy `.env.example` to `.env` (`EXPO_PUBLIC_API_URL=http://10.0.2.2:8001` for the Android emulator, `http://<your LAN IP>:8001` for a phone on the same Wi-Fi), `pnpm install`, `pnpm expo start`, press `a` or scan the QR code with Expo Go.
+- Installable APK: `pnpm exec eas build -p android --profile preview` (free Expo account). The server address can be changed inside the app.
+- Money moved on the phone shows on the web and the other way round: both use the same `mfs` ledger.
 
 ## How it works
 
@@ -17,7 +47,7 @@ The prototype mockups are deployed in: [MFS-Next](https://sayeed1999.github.io/m
 flowchart LR
     U([Customer]) --> W["web<br/>Next.js :3000"]
     W -- "REST /v1" --> A["assistant<br/>FastAPI :8000<br/>LangGraph workflow + MCP client"]
-    A -- "tool calls" --> L[["LLM: Anthropic or OpenRouter<br/>(LLM_PROVIDER)<br/>interprets only"]]
+    A -- "tool calls" --> L[["LLM: Anthropic, OpenRouter or xAI<br/>(LLM_PROVIDER)<br/>interprets only"]]
     A -- "MCP /mcp<br/>(internal only)" --> M["mfs<br/>Go :8080<br/>MCP server"]
     M --> D[("SQLite ledger<br/>mfs-data volume")]
 ```
