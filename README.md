@@ -66,3 +66,7 @@ sequenceDiagram
     M-->>A: receipt TX..., new balance
     A-->>W: processing steps + receipt
 ```
+
+---
+
+[![M8ven Score](https://m8ven.ai/badge/mcp/sayeed1999-mfs-next-aec77z?v=3c2b7d9863fbfc7cea8aebc0d0703528)](https://m8ven.ai/mcp/sayeed1999-mfs-next-aec77z?s=readme)
